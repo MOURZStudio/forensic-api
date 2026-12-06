@@ -48,8 +48,12 @@ ROOT = os.path.dirname(HERE)
 CAMERA_DB_PATH = os.path.join(HERE, 'data', 'database_kamera.xlsx')
 PARAMS_PATH = os.path.join(HERE, 'params_tesis.json')
 FACE_MODEL_PATH = os.path.join(ROOT, 'face_detection_yunet_2023mar.onnx')
-CNN_TFLITE_PATH = os.path.join(ROOT, 'cnn_mobilenetv2_forensik.tflite')
+# CNN tesis: MobileNetV2 dilatih ulang (OpenForensics-style face swap + Kaggle 140k StyleGAN), lihat train_cnn_tesis.py.
+# Model publikasi (cnn_mobilenetv2_forensik.*) TIDAK diubah; dipakai hanya bila model tesis tidak ada.
+CNN_TFLITE_PATH = os.environ.get('CNN_TFLITE', os.path.join(HERE, 'model', 'cnn_mobilenetv2_tesis.tflite'))
 CNN_H5_PATH = os.path.join(ROOT, 'cnn_mobilenetv2_forensik.h5')
+if not os.path.exists(CNN_TFLITE_PATH):
+    CNN_TFLITE_PATH = os.path.join(ROOT, 'cnn_mobilenetv2_forensik.tflite')
 
 VERSION = 'tesis-1.1'
 

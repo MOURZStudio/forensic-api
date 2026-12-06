@@ -71,7 +71,16 @@ Berdasarkan ablasi, ELA tidak menambah akurasi (bobot fusi 0,10 ± 0,23, menghap
 signifikan, McNemar p ≥ 0,5). Sistem utama tesis menjadi **3 metode: Metadata, Local Noise Variance, CNN MobileNetV2**.
 ELA tetap dihitung di `evaluate_tesis.py` hanya sebagai pembanding ablasi. Judul tesis perlu direvisi.
 
-## Ringkasan hasil (detail: `hasil/ringkasan.md`)
+## CNN dilatih ulang (6 Des 2026)
+MobileNetV2 dilatih ulang (`train_cnn_tesis.py`) pada 26.000 wajah: dataset Kaggle "Deepfake and real images"
+(wajah in-the-wild, palsu = penukaran wajah hasil blending; turunan OpenForensics) dan subset 8020 dari
+"140k Real and Fake Faces" (StyleGAN). 100 foto uji tesis tidak dipakai. Hasil pada split uji dataset latih
+(3.000 wajah): akurasi 87,0%, AUC 0,949 (model publikasi: akurasi validasi 78,6% hanya StyleGAN).
+Pada 100 foto tesis: StyleGAN G6 10/10 (lama 9/10), tetapi face swap G4 tetap tidak terdeteksi (1/20; lama 9/20 tanpa kalibrasi)
+karena face swap pada data uji (resolusi tinggi, blending halus) berbeda dengan face swap pada data latih (kesenjangan domain).
+Model publikasi tidak diubah; model tesis ada di `model/cnn_mobilenetv2_tesis.tflite`.
+
+## Ringkasan hasil (detail: `hasil/ringkasan.md`, CNN baru)
 
 | Sistem | A: data apa adanya | B: swap disimpan JPEG | W: simulasi WhatsApp |
 |---|---|---|---|
@@ -79,22 +88,23 @@ ELA tetap dihitung di `evaluate_tesis.py` hanya sebagai pembanding ablasi. Judul
 | `app_v2.py`, gabungan 4 metode lama | 50% | – | – |
 | Metadata saja | 90% | 70% | 70% |
 | Local Noise Variance saja | 68% | 68% | 74% |
-| CNN saja | 60% | 60% | 77% |
-| **Fusi 3 metode (utama)** | **91%** | **86%** | **78%** |
-| Fusi 4 metode (+ELA) | 92% | 88% | 76% |
+| CNN (baru) saja | 58% | 58% | 73% |
+| **Fusi 3 metode (utama)** | **94%** | **87%** | **76%** |
+| Fusi 3 metode dengan CNN lama | 91% | 86% | 78% |
+| Fusi 4 metode (+ELA) | 93% | 86% | 72% |
 
-McNemar fusi 3 metode vs metode tunggal: skenario B signifikan terhadap Metadata (p = 0,0025), Noise (p = 0,0005),
-dan CNN (p < 0,001). Skenario A terhadap Metadata p = 1 (metadata sudah menangkap jejak PNG pada face swap).
-Skenario W tidak signifikan. Bobot fusi (log-odds, 250 fold): Metadata 1,83 ± 0,18; Noise 1,14 ± 0,16; CNN 0,98 ± 0,17.
+McNemar fusi 3 metode vs metode tunggal: skenario B signifikan terhadap Metadata (p = 0,0002), Noise (p = 0,0002),
+dan CNN (p < 0,001). Skenario A terhadap Metadata p = 0,29. Skenario W tidak signifikan.
+Bobot fusi (log-odds, 250 fold): Metadata 1,70 ± 0,05; Noise 1,17 ± 0,14; CNN 1,25 ± 0,29.
 
 ## Temuan penting
 1. Hipotesis "integrasi menurunkan kesalahan dibanding metode tunggal" **didukung**, terutama pada skenario realistis B.
 2. **Local Noise Variance** adalah metode piksel terkuat (label piksel: akurasi 82,5%, AUC 0,825) dan satu-satunya
    yang mendeteksi face swap tanpa metadata (16/20 di skenario B). Dipertahankan.
 3. **ELA** tidak berkontribusi dan dikeluarkan.
-4. Kelemahan tersisa ada pada **CNN** untuk face swap (4/20) dan pada citra yang sudah dikompresi WhatsApp.
-   Perbaikan yang disarankan adalah melatih ulang CNN dengan contoh face swap (FaceForensics++, Rössler dkk., 2019)
-   atau dengan *self-blended images* (Shiohara & Yamasaki, 2022), bukan menambah metode baru.
+4. CNN yang dilatih ulang lebih kuat untuk wajah sintetis dan pada benchmark, tetapi belum mengenali face swap dari
+   alat yang dipakai di data uji. Deteksi face swap pada sistem ini bertumpu pada Local Noise Variance.
+   Dalam fusi, kontribusi CNN belum signifikan pada 100 foto (fusi tanpa CNN, skenario B 88%, McNemar p = 1); G6 hanya 10 citra.
 5. Keterbatasan: 100 citra dari sedikit perangkat, 20 face swap dari sedikit foto sumber, edit metadata yang kasar.
 
 ## Cara menjalankan
