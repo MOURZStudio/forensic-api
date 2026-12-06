@@ -1,5 +1,5 @@
 """
-app_tesis.py — API Flask sistem forensik citra TESIS (4 metode + fusi log-odds).
+app_tesis.py — API Flask sistem forensik citra TESIS (3 metode + fusi log-odds; ELA dikeluarkan).
 Terpisah dari app_publikasi.py dan app_v2.py (keduanya tidak diubah).
 
 Jalankan lokal : python tesis/app_tesis.py   (port 5002)
@@ -65,7 +65,7 @@ def health():
 @app.route('/')
 def index():
     return jsonify({'name': 'Sistem Forensik Citra Tesis', 'version': F.VERSION,
-                    'methods': ['Metadata (3 status + database kamera)', 'ELA wajah vs latar',
+                    'methods': ['Metadata (3 status + database kamera)',
                                 'Local Noise Variance (residu Immerkaer) wajah vs latar', 'CNN MobileNetV2 crop wajah'],
                     'endpoint': 'POST /analyze (multipart field "image")',
                     'catatan': P.get('catatan')})

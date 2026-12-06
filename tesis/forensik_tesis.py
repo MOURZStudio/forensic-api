@@ -1,5 +1,8 @@
 """
-forensik_tesis.py — inti sistem forensik citra TESIS (4 metode + fusi).
+forensik_tesis.py — inti sistem forensik citra TESIS (3 metode utama + fusi).
+
+Keputusan 6 Des 2026: ELA dikeluarkan dari fusi (ablasi: tidak menambah akurasi);
+fitur ELA masih dihitung hanya untuk perbandingan di evaluate_tesis.py.
 
 Maulana Ahmad Nugroho — 25917001 — Magister Informatika UII.
 
@@ -48,7 +51,7 @@ FACE_MODEL_PATH = os.path.join(ROOT, 'face_detection_yunet_2023mar.onnx')
 CNN_TFLITE_PATH = os.path.join(ROOT, 'cnn_mobilenetv2_forensik.tflite')
 CNN_H5_PATH = os.path.join(ROOT, 'cnn_mobilenetv2_forensik.h5')
 
-VERSION = 'tesis-1.0'
+VERSION = 'tesis-1.1'
 
 # ---------------------------------------------------------------- parameter tetap
 FACE_DETECT_MAX = 1280   # sisi terpanjang saat deteksi wajah

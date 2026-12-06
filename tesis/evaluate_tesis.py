@@ -41,11 +41,12 @@ GROUPS = [
     ('Kaggle/Real', 'G5', 'Kaggle real', 0),
     ('Kaggle/Fake', 'G6', 'Kaggle fake (StyleGAN)', 1),
 ]
-METHODS = ['meta', 'ela', 'noise', 'cnn']
+ALL_METHODS = ['meta', 'ela', 'noise', 'cnn']   # ELA tetap dihitung hanya untuk ablasi (dikeluarkan dari sistem)
+METHODS = ['meta', 'noise', 'cnn']             # sistem utama tesis
 MNAME = {'meta': 'Metadata', 'ela': 'ELA', 'noise': 'Local Noise Variance', 'cnn': 'CNN MobileNetV2',
-         'fusi_gabungan_4': 'Fusi 4 metode', 'fusi_tanpa_noise': 'Fusi tanpa Noise', 'fusi_tanpa_ela': 'Fusi tanpa ELA',
-         'fusi_tanpa_ela_noise': 'Fusi Metadata+CNN', 'fusi_tanpa_cnn': 'Fusi tanpa CNN', 'fusi_tanpa_meta': 'Fusi 3 metode piksel',
-         'linear_4': 'Rata-rata berbobot linear (4)', 'max_4': 'Aturan maksimum (4)'}
+         'fusi_utama_3': 'Fusi 3 metode (Meta+Noise+CNN)', 'fusi_dengan_ela_4': 'Fusi 4 metode (+ELA, lama)',
+         'fusi_tanpa_noise': 'Fusi Metadata+CNN', 'fusi_tanpa_cnn': 'Fusi Metadata+Noise', 'fusi_tanpa_meta': 'Fusi Noise+CNN (piksel)',
+         'linear_3': 'Rata-rata berbobot linear (3)', 'max_3': 'Aturan maksimum (3)'}
 N_SPLITS, N_REPEATS, T = 5, 50, 0.5
 WA_LONG, WA_Q = 1600, 92     # pipeline WhatsApp hasil pengamatan: sisi panjang 1600 px, tabel kuantisasi IJG q=92
 
@@ -235,9 +236,9 @@ def main(root, out):
     y = np.array([r['label'] for r in rows]); groups = np.array([r['source'] for r in rows])
     strat = np.array([r['group'] for r in rows])
     n = len(rows)
-    configs = {'gabungan_4': METHODS, 'tanpa_noise': ['meta', 'ela', 'cnn'], 'tanpa_ela': ['meta', 'noise', 'cnn'],
-               'tanpa_ela_noise': ['meta', 'cnn'], 'tanpa_cnn': ['meta', 'ela', 'noise'], 'tanpa_meta': ['ela', 'noise', 'cnn']}
-    keys = METHODS + ['fusi_' + c for c in configs] + ['linear_4', 'max_4']
+    configs = {'utama_3': METHODS, 'dengan_ela_4': ALL_METHODS, 'tanpa_noise': ['meta', 'cnn'],
+               'tanpa_cnn': ['meta', 'noise'], 'tanpa_meta': ['noise', 'cnn']}
+    keys = ALL_METHODS + ['fusi_' + c for c in configs] + ['linear_3', 'max_3']
     # Skenario A: data apa adanya. Skenario B: face swap disimpan ulang sebagai JPEG (jejak PNG hilang).
     # Skenario W: semua citra melalui simulasi WhatsApp (label G3 -> asli).
     SCEN = {'A': lambda r: r, 'B': lambda r: variant(r, 'jpeg') if 'jpeg' in r else r, 'W': lambda r: variant(r, 'wa')}
@@ -248,12 +249,12 @@ def main(root, out):
 
     def score_all(r, Ps):
         out = {}
-        s, ws, lin, mx = predict(r, Ps['gabungan_4'])
-        for m in METHODS:
+        s, ws, lin, mx = predict(r, Ps['utama_3'])
+        for m in ALL_METHODS:
             out[m] = s[m]
         for c, use in configs.items():
             out['fusi_' + c] = predict(r, Ps[c], use, s)[1]
-        out['linear_4'], out['max_4'] = lin, mx
+        out['linear_3'], out['max_3'] = lin, mx
         return out
 
     for rep in range(N_REPEATS):
@@ -264,7 +265,7 @@ def main(root, out):
             Ps = {}
             for c, use in configs.items():
                 Pc = dict(Pm); Pc['fusion'], Pc['linear'] = fit_fusion(Pm, train, use); Ps[c] = Pc
-            weights.append(Ps['gabungan_4']['fusion']['w'] | {'b0': Ps['gabungan_4']['fusion']['b0']})
+            weights.append(Ps['utama_3']['fusion']['w'] | {'b0': Ps['utama_3']['fusion']['b0']})
             for i in te:
                 for sc, fn in SCEN.items():
                     sc_out = score_all(fn(rows[i]), Ps)
@@ -301,22 +302,22 @@ def main(root, out):
         lines.append('\nBenar per kelompok (prediksi mayoritas):\n')
         lines.append('| Metode | ' + ' | '.join('%s %s' % (g, nm) for _, g, nm, _ in GROUPS) + ' |')
         lines.append('|---' * (len(hdr) + 1) + '|')
-        for k in METHODS + ['fusi_gabungan_4', 'fusi_tanpa_ela', 'fusi_tanpa_noise', 'fusi_tanpa_ela_noise']:
+        for k in ALL_METHODS + ['fusi_utama_3', 'fusi_dengan_ela_4', 'fusi_tanpa_noise', 'fusi_tanpa_cnn']:
             maj = np.array(res[sc][k]['pred'])
             cells = ['%d/%d' % (int((maj[strat == g] == yy[strat == g].astype(bool)).sum()), int((strat == g).sum()))
                      for g in hdr]
             lines.append('| %s | %s |' % (MNAME.get(k, k), ' | '.join(cells)))
-        lines.append('\nUji McNemar eksak (fusi 4 metode vs pembanding):\n')
-        lines.append('| Pembanding | fusi benar & pembanding salah | fusi salah & pembanding benar | p |')
+        lines.append('\nUji McNemar eksak (fusi 3 metode vs pembanding):\n')
+        lines.append('| Pembanding | fusi-3 benar & pembanding salah | fusi-3 salah & pembanding benar | p |')
         lines.append('|---|---|---|---|')
-        fz = np.array(res[sc]['fusi_gabungan_4']['pred'])
-        for k in METHODS + ['fusi_tanpa_noise', 'fusi_tanpa_ela', 'fusi_tanpa_ela_noise', 'fusi_tanpa_cnn', 'fusi_tanpa_meta']:
+        fz = np.array(res[sc]['fusi_utama_3']['pred'])
+        for k in ALL_METHODS + ['fusi_dengan_ela_4', 'fusi_tanpa_noise', 'fusi_tanpa_cnn', 'fusi_tanpa_meta']:
             a_, b_, p_ = mcnemar(yy, fz, np.array(res[sc][k]['pred']))
             res[sc][k]['mcnemar_vs_fusi'] = dict(fusi_benar=a_, fusi_salah=b_, p=p_)
             lines.append('| %s | %d | %d | %.4g |' % (MNAME.get(k, k), a_, b_, p_))
         lo, hi = bootstrap_ci(yy, fz, lambda u, v: (u == v).mean())
-        res[sc]['fusi_gabungan_4']['ci95_akurasi'] = [lo, hi]
-        lines.append('\nIK 95%% bootstrap akurasi fusi 4 metode: %.1f%%–%.1f%%' % (100 * lo, 100 * hi))
+        res[sc]['fusi_utama_3']['ci95_akurasi'] = [lo, hi]
+        lines.append('\nIK 95%% bootstrap akurasi fusi 3 metode: %.1f%%–%.1f%%' % (100 * lo, 100 * hi))
 
     # metode piksel dinilai dengan label piksel (G3 dikeluarkan karena pikselnya asli)
     keep = strat != 'G3'

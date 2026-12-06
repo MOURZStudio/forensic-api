@@ -57,24 +57,21 @@
  },
  "fusion": {
   "w": {
-   "meta": 1.8786888235855477,
-   "ela": 0.05779702646539634,
-   "noise": 1.0329489586204594,
-   "cnn": 0.9425979388586145
+   "meta": 1.8736582549479404,
+   "noise": 1.0592670940951872,
+   "cnn": 0.9509729122311499
   },
-  "b0": 0.5635159935854779,
+  "b0": 0.5580987300857301,
   "T": 0.5
  },
  "linear": {
-  "meta": 0.33753455079361766,
-  "ela": 0.09474280276914923,
-  "noise": 0.29668581774733704,
-  "cnn": 0.2710368286898961
+  "meta": 0.35541102390092943,
+  "noise": 0.3488950928321287,
+  "cnn": 0.2956938832669418
  },
  "catatan": "Dilatih pada seluruh 100 citra sampel untuk API. Angka evaluasi tesis HARUS diambil dari ringkasan.md (validasi silang), bukan dari parameter ini.",
  "thresholds": {
   "meta": 0.5,
-  "ela": 0.5,
   "noise": 0.5,
   "cnn": 0.5
  }

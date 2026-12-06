@@ -1,7 +1,7 @@
 # Sistem Forensik Citra — Versi Tesis
 
 Maulana Ahmad Nugroho (25917001), Magister Informatika UII.
-Integrasi **Metadata Analysis, Error Level Analysis (ELA), Local Noise Variance, dan CNN MobileNetV2**
+Integrasi **Metadata Analysis, Local Noise Variance, dan CNN MobileNetV2** (ELA dikeluarkan setelah uji ablasi)
 untuk deteksi manipulasi citra wajah pada *digital onboarding* perbankan.
 
 > Versi publikasi (`app_publikasi.py`) dan `app_v2.py` **tidak diubah**. Lihat `docs/CATATAN_PUBLIKASI.md`.
@@ -34,7 +34,7 @@ untuk deteksi manipulasi citra wajah pada *digital onboarding* perbankan.
   pola kamera digital, pola firmware, dan 48 kata kunci aplikasi editing. Firmware Samsung harus berawalan kode model;
   versi iOS harus dalam rentang model.
 
-### 2. ELA (resolusi asli, wajah vs latar)
+### 2. ELA (resolusi asli, wajah vs latar) — DIKELUARKAN, hanya untuk ablasi
 Rekompresi JPEG q = 90 pada resolusi asli (tanpa resize) di jendela 3× wajah. Fitur: rasio log galat wajah/latar r,
 r², level galat wajah dan latar. Skor = regresi logistik terstandardisasi yang dilatih pada fold latih.
 Rujukan: Krawetz (2007); Farid (2009) untuk *JPEG ghost* (diuji, tidak menambah daya pisah).
@@ -66,31 +66,36 @@ pada satu jejak yang mudah dihapus.
 - Tiga skenario: **A** data apa adanya; **B** *face swap* disimpan ulang JPEG (penyerang menghapus jejak PNG);
   **W** seluruh citra melalui simulasi WhatsApp (1600 px, JPEG q=92, sesuai tabel kuantisasi WA yang teramati).
 
+## Keputusan: ELA dikeluarkan (6 Des 2026)
+Berdasarkan ablasi, ELA tidak menambah akurasi (bobot fusi 0,10 ± 0,23, menghapusnya tidak mengubah hasil secara
+signifikan, McNemar p ≥ 0,5). Sistem utama tesis menjadi **3 metode: Metadata, Local Noise Variance, CNN MobileNetV2**.
+ELA tetap dihitung di `evaluate_tesis.py` hanya sebagai pembanding ablasi. Judul tesis perlu direvisi.
+
 ## Ringkasan hasil (detail: `hasil/ringkasan.md`)
 
-| Sistem | Akurasi | F1 | Catatan |
+| Sistem | A: data apa adanya | B: swap disimpan JPEG | W: simulasi WhatsApp |
 |---|---|---|---|
-| Publikasi, gabungan (2 metode) | 63% | 58,4% | baseline publikasi |
-| `app_v2.py`, gabungan (4 metode lama) | 50% | 61,5% | diuji ulang pada 100 citra yang sama |
-| **Tesis A, fusi 4 metode** | **92%** | **92,0%** | vs Metadata 90% (p = 0,75), ELA 53%, Noise 68%, CNN 60% (p < 0,001) |
-| **Tesis B, fusi 4 metode** | **88%** | **87,5%** | vs Metadata 70% (p = 0,0005), Noise 68%, CNN 60%, ELA 56% (p < 0,001) |
-| Tesis W, fusi 4 metode | 76% | 58,6% | setara CNN 77%; jejak piksel melemah setelah kompresi WA |
+| Publikasi, gabungan 2 metode | 63% | – | – |
+| `app_v2.py`, gabungan 4 metode lama | 50% | – | – |
+| Metadata saja | 90% | 70% | 70% |
+| Local Noise Variance saja | 68% | 68% | 74% |
+| CNN saja | 60% | 60% | 77% |
+| **Fusi 3 metode (utama)** | **91%** | **86%** | **78%** |
+| Fusi 4 metode (+ELA) | 92% | 88% | 76% |
 
-Bobot fusi (log-odds, rerata ± sd dari 250 fold): Metadata 1,84 ± 0,18; Noise 1,09 ± 0,22; CNN 0,96 ± 0,18; **ELA 0,10 ± 0,23**.
+McNemar fusi 3 metode vs metode tunggal: skenario B signifikan terhadap Metadata (p = 0,0025), Noise (p = 0,0005),
+dan CNN (p < 0,001). Skenario A terhadap Metadata p = 1 (metadata sudah menangkap jejak PNG pada face swap).
+Skenario W tidak signifikan. Bobot fusi (log-odds, 250 fold): Metadata 1,83 ± 0,18; Noise 1,14 ± 0,16; CNN 0,98 ± 0,17.
 
 ## Temuan penting
-1. Hipotesis "integrasi menurunkan kesalahan dibanding metode tunggal" **didukung**: kesalahan fusi lebih rendah dari
-   setiap metode tunggal di skenario A dan B, dan signifikan terhadap semua metode tunggal di skenario B.
-   Di skenario A selisih terhadap metadata (90% → 92%) tidak signifikan, karena metadata sudah menangkap semua
-   *face swap* lewat jejak PNG berekstensi .jpg (artefak dataset).
+1. Hipotesis "integrasi menurunkan kesalahan dibanding metode tunggal" **didukung**, terutama pada skenario realistis B.
 2. **Local Noise Variance** adalah metode piksel terkuat (label piksel: akurasi 82,5%, AUC 0,825) dan satu-satunya
-   yang mendeteksi *face swap* tanpa metadata (16/20 di skenario B). Bobotnya stabil (1,09 ± 0,22). **Direkomendasikan dipertahankan.**
-3. **ELA** tidak berkontribusi: bobot ≈ 0 dan menghapusnya tidak menurunkan kinerja (A 91%, B 86%, W 78%; McNemar p ≥ 0,5).
-   Pada data ini ELA terutama mengukur tekstur, yang sudah ditangkap lebih baik oleh analisis noise.
-4. CNN kuat pada StyleGAN (G6 9/10) tetapi lemah pada *face swap* (4/20). Perbaikan butuh data latih *face swap*
-   (mis. FaceForensics++, Rössler dkk., 2019) atau *self-blended images* (Shiohara & Yamasaki, 2022).
-5. Keterbatasan: 100 citra dari sedikit perangkat (Samsung S22/S10+, iPhone XS), 20 *face swap* dari sedikit foto sumber,
-   edit metadata yang kasar. Perlu data uji independen sebelum angka difinalkan.
+   yang mendeteksi face swap tanpa metadata (16/20 di skenario B). Dipertahankan.
+3. **ELA** tidak berkontribusi dan dikeluarkan.
+4. Kelemahan tersisa ada pada **CNN** untuk face swap (4/20) dan pada citra yang sudah dikompresi WhatsApp.
+   Perbaikan yang disarankan adalah melatih ulang CNN dengan contoh face swap (FaceForensics++, Rössler dkk., 2019)
+   atau dengan *self-blended images* (Shiohara & Yamasaki, 2022), bukan menambah metode baru.
+5. Keterbatasan: 100 citra dari sedikit perangkat, 20 face swap dari sedikit foto sumber, edit metadata yang kasar.
 
 ## Cara menjalankan
 ```
