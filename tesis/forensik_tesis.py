@@ -313,28 +313,36 @@ _FACE_LOCK = threading.Lock()
 
 
 def load_oriented(file_bytes):
+    """(raw, img): raw = objek berkas asli TANPA dekode piksel (cukup untuk membaca EXIF),
+    img = citra RGB setelah koreksi orientasi EXIF. Hemat memori: piksel hanya didekode sekali
+    dan tidak ada salinan RGB ganda (penting untuk server 512 MB)."""
     raw = Image.open(io.BytesIO(file_bytes))
-    raw.load()
-    img = ImageOps.exif_transpose(raw)
+    raw.getexif()
+    dec = Image.open(io.BytesIO(file_bytes))
+    dec.load()
+    ImageOps.exif_transpose(dec, in_place=True)
+    img = dec
     if img.mode in ('RGBA', 'LA', 'P'):
-        img = img.convert('RGBA')
+        if img.mode != 'RGBA':
+            img = img.convert('RGBA')
         bg = Image.new('RGB', img.size, (255, 255, 255))
-        bg.paste(img, mask=img.split()[-1])
+        bg.paste(img, mask=img.getchannel('A'))
         img = bg
-    return raw, img.convert('RGB')
+    if img.mode != 'RGB':
+        img = img.convert('RGB')
+    return raw, img
 
 
 def detect_face(rgb):
-    global _FACE
     H, W = rgb.shape[:2]
     s = min(1.0, FACE_DETECT_MAX / max(W, H))
     small = cv2.resize(rgb, (max(1, round(W * s)), max(1, round(H * s))), interpolation=cv2.INTER_AREA) if s < 1 else rgb
     bgr = cv2.cvtColor(small, cv2.COLOR_RGB2BGR)
-    with _FACE_LOCK:
-        if _FACE is None:
-            _FACE = cv2.FaceDetectorYN.create(FACE_MODEL_PATH, '', (320, 320), FACE_SCORE_MIN)
-        _FACE.setInputSize((bgr.shape[1], bgr.shape[0]))
-        _, faces = _FACE.detect(bgr)
+    # detektor dibuat per panggilan (cepat, model 230 KB) agar buffer jaringan untuk ukuran
+    # citra sebelumnya tidak tertahan di memori; hasil deteksi identik
+    det = cv2.FaceDetectorYN.create(FACE_MODEL_PATH, '', (bgr.shape[1], bgr.shape[0]), FACE_SCORE_MIN)
+    _, faces = det.detect(bgr)
+    del det
     if faces is None or len(faces) == 0:
         return None
     b = max(faces, key=lambda f: f[2] * f[3])
@@ -386,18 +394,31 @@ def run_ela_features(rgb, face):
 # Metode 3 — Local Noise Variance (residu Immerkaer, wajah vs latar)
 # =============================================================================
 def noise_residual(gray):
-    return np.abs(cv2.filter2D(gray.astype(np.float32), -1, IMMERKAER_K)) * IMMERKAER_C
+    # |I * M| * sqrt(pi/2)/6, dihitung in-place (nilai identik, hemat memori)
+    r = gray.astype(np.float32)
+    cv2.filter2D(r, -1, IMMERKAER_K, dst=r)
+    np.abs(r, out=r)
+    r *= np.float32(IMMERKAER_C)
+    return r
 
 
 def run_noise_features(rgb, face):
     if face is None:
         return {'noise_ratio': None}
     (Y0, Y1, X0, X1), fm, bm = _regions(rgb.shape, face['box'])
-    g = cv2.cvtColor(np.ascontiguousarray(rgb[Y0:Y1, X0:X1]), cv2.COLOR_RGB2GRAY)
+    g = cv2.cvtColor(rgb[Y0:Y1, X0:X1], cv2.COLOR_RGB2GRAY)
     r = noise_residual(g)
-    nf, nb = float(np.median(r[fm])), float(np.median(r[bm]))
+    del g
+    nf = float(np.median(r[fm], overwrite_input=True))
+    del fm
+    nb = float(np.median(r[bm], overwrite_input=True))
+    del bm
+    # peta residu hanya untuk visual: diperkecil ke maks. 600 px agar tidak menahan memori
+    sc = min(1.0, 600.0 / max(r.shape))
+    vis = cv2.resize(r, (max(1, int(r.shape[1] * sc)), max(1, int(r.shape[0] * sc))),
+                     interpolation=cv2.INTER_AREA) if sc < 1 else r
     return {'noise_face': nf, 'noise_bg': nb,
-            'noise_ratio': math.log((nf + EPS_NOISE) / (nb + EPS_NOISE)), '_map': r}
+            'noise_ratio': math.log((nf + EPS_NOISE) / (nb + EPS_NOISE)), '_map': vis}
 
 
 # =============================================================================
@@ -433,17 +454,24 @@ def cnn_p_real(img224):
     return float(m(x, training=False)[0, 0])
 
 
-def run_cnn_features(img, face):
-    W, H = img.size
+def run_cnn_features(rgb, face):
+    """rgb = array numpy citra (H, W, 3). Crop diambil langsung dari array (piksel identik dengan
+    PIL.Image.crop, termasuk padding hitam bila kotak melewati tepi) agar tidak perlu salinan PIL penuh."""
+    H, W = rgb.shape[:2]
     if face is not None:
         x, y, w, h = face['box']
         side = min(max(w, h) * CNN_MARGIN, W, H)
         cx, cy = x + w / 2, y + h / 2
         l = int(round(min(max(cx - side / 2, 0), W - side)))
         t = int(round(min(max(cy - side / 2, 0), H - side)))
-        crop = img.crop((l, t, l + int(side), t + int(side)))
+        n = int(side)
+        buf = np.zeros((n, n, 3), np.uint8)
+        y0, y1, x0, x1 = max(t, 0), min(t + n, H), max(l, 0), min(l + n, W)
+        if y1 > y0 and x1 > x0:
+            buf[y0 - t:y1 - t, x0 - l:x1 - l] = rgb[y0:y1, x0:x1]
+        crop = Image.fromarray(buf)
     else:
-        crop = img
+        crop = Image.fromarray(rgb)
         crop.thumbnail((600, 600))
     c224 = crop.resize((224, 224), Image.BILINEAR)
     p = cnn_p_real(c224)
@@ -458,11 +486,14 @@ def extract_features(file_bytes, filename=None, keep_maps=False, with_ela=True):
     (ELA tidak ikut fusi sehingga hasil fusi tidak berubah)."""
     raw, img = load_oriented(file_bytes)
     rgb = np.asarray(img)
+    size = img.size
+    img.close()
+    del img   # hanya satu salinan piksel resolusi penuh yang disimpan (hemat memori server)
     face = detect_face(rgb)
     meta = run_metadata(file_bytes, raw, filename)
     ela = run_ela_features(rgb, face) if with_ela else {}
     noi = run_noise_features(rgb, face)
-    cnn = run_cnn_features(img, face)
+    cnn = run_cnn_features(rgb, face)
     f = {
         'face_detected': face is not None,
         'face_conf': face['confidence'] if face else 0.0,
@@ -475,11 +506,11 @@ def extract_features(file_bytes, filename=None, keep_maps=False, with_ela=True):
     detail = {'metadata': meta, 'face': face,
               'noise': {k: v for k, v in noi.items() if k != '_map'},
               'cnn': {k: v for k, v in cnn.items() if k != '_crop'},
-              'citra': {'lebar': img.size[0], 'tinggi': img.size[1]}}
+              'citra': {'lebar': size[0], 'tinggi': size[1]}}
     if with_ela:
         detail['ela'] = {k: v for k, v in ela.items() if k != '_map'}
     if keep_maps:
-        detail['_maps'] = {'ela': ela.get('_map'), 'noise': noi.get('_map'), 'img': img, 'cnn_crop': cnn['_crop'],
+        detail['_maps'] = {'ela': ela.get('_map'), 'noise': noi.get('_map'), 'rgb': rgb, 'cnn_crop': cnn['_crop'],
                            'face': face}
     return f, detail
 
