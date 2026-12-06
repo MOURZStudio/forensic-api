@@ -11,6 +11,8 @@ Jalankan lokal : python tesis/app_tesis.py   (port 5002)
 Render         : gunicorn --chdir tesis app_tesis:app --bind 0.0.0.0:$PORT --timeout 120 --workers 1
 """
 import base64
+import ctypes
+import gc
 import hashlib
 import io
 import os
@@ -27,11 +29,26 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import forensik_tesis as F  # noqa: E402
 
+# batasi jumlah arena malloc glibc agar memori tidak membengkak (server Render Free 512 MB)
+try:
+    ctypes.CDLL('libc.so.6').mallopt(-8, 2)   # M_ARENA_MAX = 2
+except Exception:  # pragma: no cover
+    pass
+
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 25 * 1024 * 1024
 CORS(app)
 P = F.load_params()
 METHOD_NAMES = {'meta': 'Metadata', 'noise': 'Local Noise Variance', 'cnn': 'CNN MobileNetV2'}
+
+
+def _free_memory():
+    """Kembalikan memori bebas ke sistem setelah tiap permintaan (server Render Free 512 MB)."""
+    gc.collect()
+    try:
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except Exception:  # pragma: no cover (bukan Linux/glibc)
+        pass
 
 
 def _b64_png(bgr):
@@ -59,30 +76,32 @@ def _noise_heat(arr, max_side=600):
     """Peta residu derau (Immerkaer) di jendela analisis. Skala warna: persentil 99 = putih/kuning."""
     if arr is None:
         return None
-    a = arr.astype(np.float32)
+    a = _scale(arr.astype(np.float32, copy=False), max_side)   # perkecil dulu (visual saja)
     hi = float(np.percentile(a, 99)) or 1.0
     u8 = np.clip(a / hi * 255, 0, 255).astype(np.uint8)
-    return _b64_png(cv2.applyColorMap(_scale(u8, max_side), cv2.COLORMAP_INFERNO))
+    return _b64_png(cv2.applyColorMap(u8, cv2.COLORMAP_INFERNO))
 
 
-def _region_overlay(img, face, max_side=600):
-    """Jendela analisis 3x wajah: area wajah (hijau) dan area latar (merah) yang dibandingkan."""
+def _region_overlay(rgb, face, max_side=600):
+    """Jendela analisis 3x wajah: area wajah (hijau) dan area latar (merah) yang dibandingkan.
+    Hanya visual: jendela dan mask diperkecil dulu ke maks. 600 px agar hemat memori."""
     if face is None:
         return None
-    rgb = np.asarray(img)
     (Y0, Y1, X0, X1), fm, bm = F._regions(rgb.shape, face['box'])
-    win = rgb[Y0:Y1, X0:X1].astype(np.float32)
-    over = win.copy()
-    over[bm] = over[bm] * 0.6 + np.array([220, 40, 40]) * 0.4
-    over[fm] = over[fm] * 0.6 + np.array([30, 200, 60]) * 0.4
-    bgr = cv2.cvtColor(np.clip(over, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
-    return _b64_png(_scale(bgr, max_side))
+    s = min(1.0, max_side / max(Y1 - Y0, X1 - X0))
+    sz = (max(1, int((X1 - X0) * s)), max(1, int((Y1 - Y0) * s)))
+    win = cv2.resize(rgb[Y0:Y1, X0:X1], sz, interpolation=cv2.INTER_AREA).astype(np.float32)
+    fm = cv2.resize(fm.astype(np.uint8), sz, interpolation=cv2.INTER_NEAREST).astype(bool)
+    bm = cv2.resize(bm.astype(np.uint8), sz, interpolation=cv2.INTER_NEAREST).astype(bool)
+    win[bm] = win[bm] * 0.6 + np.array([220, 40, 40], np.float32) * 0.4
+    win[fm] = win[fm] * 0.6 + np.array([30, 200, 60], np.float32) * 0.4
+    return _b64_png(cv2.cvtColor(np.clip(win, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR))
 
 
-def _face_box_image(img, face, max_side=600):
-    im = np.asarray(img).copy()
-    s = min(1.0, max_side / max(im.shape[:2]))
-    im = _scale(im, max_side)
+def _face_box_image(rgb, face, max_side=600):
+    H, W = rgb.shape[:2]
+    s = min(1.0, max_side / max(W, H))
+    im = cv2.resize(rgb, (max(1, round(W * s)), max(1, round(H * s))), interpolation=cv2.INTER_AREA)
     if face is not None:
         x, y, w, h = [int(round(v * s)) for v in face['box']]
         cv2.rectangle(im, (x, y), (x + w, y + h), (0, 220, 0), max(2, int(3 * s + 1)))
@@ -102,11 +121,12 @@ def analyze():
         r = F.analyze(b, f.filename, P, keep_maps=True, with_ela=False)
         waktu_ms = (time.time() - t0) * 1000
         maps = r['detail'].pop('_maps', {})
-        img, face = maps.get('img'), maps.get('face')
+        rgb, face = maps.pop('rgb'), maps.get('face')
+        noise_map = maps.pop('noise', None)
         r['visual'] = {
-            'citra_kotak_wajah': _face_box_image(img, face),
-            'area_wajah_latar': _region_overlay(img, face),
-            'noise_heatmap': _noise_heat(maps.get('noise')),
+            'citra_kotak_wajah': _face_box_image(rgb, face),
+            'area_wajah_latar': _region_overlay(rgb, face),
+            'noise_heatmap': _noise_heat(noise_map),
             'cnn_crop': _b64_jpg(maps['cnn_crop'], 224, 92) if maps.get('cnn_crop') is not None else None,
         }
         r['berkas'] = {'nama': f.filename, 'ukuran_byte': len(b), 'sha256': hashlib.sha256(b).hexdigest(),
@@ -115,7 +135,10 @@ def analyze():
         r['nama_metode'] = METHOD_NAMES
         r['model_cnn'] = os.path.basename(F.CNN_TFLITE_PATH)
         r['catatan_parameter'] = P.get('catatan')
-        return jsonify(r)
+        del maps, rgb, noise_map
+        resp = jsonify(r)
+        _free_memory()
+        return resp
     except Exception as e:  # pragma: no cover
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
