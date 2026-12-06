@@ -19,6 +19,7 @@ untuk deteksi manipulasi citra wajah pada *digital onboarding* perbankan.
 | `params_tesis.json` | Parameter API (dilatih pada seluruh 100 citra; **bukan** untuk pelaporan) |
 | `hasil/ringkasan.md` | Hasil evaluasi lengkap (angka resmi) |
 | `hasil/hasil_per_citra.csv` | Skor dan prediksi per citra |
+| `web/forensik-citra-tesis.html` | Halaman web tesis (tempel ke widget HTML Elementor, halaman baru) |
 
 ## Rancangan metode
 
@@ -117,6 +118,18 @@ Bobot fusi (log-odds, 250 fold): Metadata 1,85 ± 0,08; Noise 0,99 ± 0,14; CNN 
    pada simulasi WhatsApp fusi mencapai 82% (AUC 0,880). Kekurangannya, positif palsu CNN pada foto asli naik
    (G1 4/20 salah), dan kontribusi tiap metode piksel dalam fusi masih belum signifikan pada n = 100.
 5. Keterbatasan: 100 citra dari sedikit perangkat, 20 face swap dari sedikit foto sumber, edit metadata yang kasar.
+
+## Halaman web tesis (6 Des 2026)
+`web/forensik-citra-tesis.html` adalah tampilan WordPress untuk sistem tesis (halaman baru, misalnya `/forensik-citra-tesis/`;
+halaman publikasi dan skripsi tidak diubah). ELA tidak lagi dihitung di API (`with_ela=False`); hasil fusi identik
+karena ELA memang tidak ikut fusi. Setiap angka di halaman berasal dari JSON `POST /analyze`:
+- Ringkasan & Fusi: skor tiap metode, ambang, keputusan tunggal, logit, bobot, kontribusi wᵢ·logit(sᵢ), b₀, z, WS, T.
+- Metadata: status tiga kategori, merek/model/nama perangkat dari database, software, timestamp, indikator anomali + bobot, noisy-OR.
+- Local Noise Variance: area wajah vs latar, peta residu, n_wajah, n_latar, r, perhitungan regresi logistik per fitur.
+- CNN: crop 224×224, p(asli), skor mentah, kalibrasi Platt.
+- Berkas & Bukti: nama, ukuran, SHA-256, dimensi, deteksi wajah, waktu proses, versi, model.
+Tombol "Unduh JSON" menyimpan angka tanpa pembulatan sebagai bukti. Uji lokal: `python tesis/app_tesis.py`, lalu buka
+halaman dengan `?api=http://localhost:5002`. Alamat API produksi diatur di variabel `DEFAULT_API`.
 
 ## Cara menjalankan
 ```

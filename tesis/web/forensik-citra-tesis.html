@@ -1,0 +1,352 @@
+<!--
+  Halaman web SISTEM TESIS (3 metode: Metadata, Local Noise Variance, CNN MobileNetV2).
+  Cara pasang: buat halaman WordPress baru (mis. /forensik-citra-tesis/), tambahkan widget
+  Elementor "HTML", lalu tempel seluruh isi berkas ini. Halaman publikasi dan skripsi tidak diubah.
+
+  Semua angka yang tampil diambil langsung dari JSON POST /analyze (tesis/app_tesis.py),
+  dibulatkan 4 desimal dan memakai koma desimal. Tombol "Unduh JSON" menyimpan keluaran
+  mentah sebagai bukti untuk BAB IV.
+
+  Alamat API: ubah variabel DEFAULT_API di bawah setelah API tesis di-deploy,
+  atau uji dengan parameter URL ?api=http://localhost:5002
+-->
+<style>
+#ft-app{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a;max-width:860px;margin:0 auto;padding:20px 12px;background:#f8f9fa;line-height:1.45}
+#ft-app *{box-sizing:border-box}
+#ft-app h1{font-size:21px;font-weight:600;margin:0 0 4px}
+#ft-app h3{font-size:14px;font-weight:600;margin:16px 0 8px}
+#ft-app .sub{font-size:13px;color:#666;margin:0 0 8px}
+#ft-app .badge-v{display:inline-block;font-size:11px;padding:2px 8px;border-radius:5px;background:#e0f2fe;color:#0369a1;font-weight:600;margin:0 4px 16px 0}
+#ft-app .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;margin-bottom:16px}
+#ft-app .upload{border:2px dashed #d1d5db;border-radius:10px;padding:36px 16px;text-align:center;cursor:pointer}
+#ft-app .upload:hover{border-color:#0284c7;background:#f0f9ff}
+#ft-app .upload p{font-size:14px;color:#555;margin:0}
+#ft-app .upload span{font-size:12px;color:#999;display:block;margin-top:4px}
+#ft-app input[type=file]{display:none}
+#ft-app .preview{text-align:center;margin-bottom:14px}
+#ft-app .preview img{max-width:100%;max-height:260px;border-radius:8px;border:1px solid #e5e7eb}
+#ft-app .fname{font-size:12px;color:#666;margin-top:6px;word-break:break-all}
+#ft-app .btn{display:block;width:100%;padding:11px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer}
+#ft-app .btn:hover{background:#0369a1}
+#ft-app .btn:disabled{background:#9ca3af;cursor:not-allowed}
+#ft-app .btn.sec{background:#fff;color:#0369a1;border:1px solid #bae6fd;display:inline-block;width:auto;padding:8px 14px;font-size:13px;margin:4px}
+#ft-app .spin{width:34px;height:34px;border:3px solid #e5e7eb;border-top-color:#0284c7;border-radius:50%;animation:ftspin .8s linear infinite;margin:10px auto}
+@keyframes ftspin{to{transform:rotate(360deg)}}
+#ft-app .hidden{display:none}
+#ft-app .verdict{border-radius:10px;padding:16px;margin-bottom:16px;text-align:center}
+#ft-app .verdict.manip{background:#fef2f2;border:1px solid #fecaca}
+#ft-app .verdict.asli{background:#f0fdf4;border:1px solid #bbf7d0}
+#ft-app .verdict .t{font-size:19px;font-weight:700}
+#ft-app .verdict.manip .t{color:#dc2626}
+#ft-app .verdict.asli .t{color:#16a34a}
+#ft-app .verdict .s{font-size:13px;color:#555;margin-top:4px}
+#ft-app .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px}
+@media(min-width:620px){#ft-app .metrics{grid-template-columns:repeat(5,1fr)}}
+#ft-app .metric{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:10px;text-align:center}
+#ft-app .metric .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+#ft-app .metric .l{font-size:11px;color:#888;margin-top:2px}
+#ft-app .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+#ft-app .tab{font-size:12px;padding:5px 12px;border-radius:6px;border:1px solid #e5e7eb;background:#fff;color:#555;cursor:pointer}
+#ft-app .tab.on{background:#0284c7;color:#fff;border-color:#0284c7}
+#ft-app .pane{display:none}
+#ft-app .pane.on{display:block}
+#ft-app table{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:12px}
+#ft-app th{padding:7px 8px;text-align:left;font-weight:600;background:#f9fafb;border-bottom:2px solid #e5e7eb}
+#ft-app td{padding:7px 8px;border-bottom:1px solid #eef0f2;vertical-align:top}
+#ft-app td.n,#ft-app th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#ft-app tr.tot td{font-weight:700;background:#f0f9ff;border-top:2px solid #0284c7}
+#ft-app .pill{font-size:11px;padding:2px 7px;border-radius:5px;font-weight:500;white-space:nowrap}
+#ft-app .pill.m{background:#fee2e2;color:#dc2626}
+#ft-app .pill.a{background:#dcfce7;color:#16a34a}
+#ft-app .pill.x{background:#f3f4f6;color:#6b7280}
+#ft-app .pill.w{background:#fef9c3;color:#a16207}
+#ft-app .formula{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;border-radius:8px;padding:10px 12px;margin:8px 0 12px;line-height:1.75;overflow-x:auto;white-space:pre-wrap}
+#ft-app .info{background:#f9fafb;border-left:3px solid #0284c7;border-radius:0 8px 8px 0;padding:10px 12px;font-size:12.5px;color:#374151;margin-bottom:12px}
+#ft-app .warn{background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:10px 12px;font-size:12px;color:#713f12;margin-bottom:12px}
+#ft-app .imgs{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:12px}
+@media(min-width:620px){#ft-app .imgs{grid-template-columns:repeat(2,1fr)}}
+#ft-app figure{margin:0;text-align:center}
+#ft-app figure img{max-width:100%;max-height:300px;border-radius:6px;border:1px solid #e5e7eb}
+#ft-app figcaption{font-size:11px;color:#666;margin-top:4px}
+#ft-app .mono{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;word-break:break-all}
+#ft-app .note{font-size:11px;color:#888;text-align:center;margin-top:8px}
+</style>
+
+<div id="ft-app">
+  <h1>Sistem Forensik Citra Wajah — Versi Tesis</h1>
+  <p class="sub">Deteksi manipulasi citra pada layanan digital onboarding perbankan dengan integrasi
+    <b>Analisis Metadata</b>, <b>Local Noise Variance</b>, dan <b>CNN MobileNetV2</b> (fusi skor pada ruang log-odds).</p>
+  <span class="badge-v" id="ftVer">Versi tesis</span>
+  <span class="badge-v" id="ftServer" style="background:#fef9c3;color:#a16207">Menyiapkan server…</span>
+
+  <div class="card" id="ftUpload">
+    <div class="upload" onclick="document.getElementById('ftInput').click()">
+      <p>Klik untuk memilih foto wajah</p>
+      <span>JPG / PNG · maks. 25 MB · unggah berkas asli (bukan tangkapan layar) agar metadata EXIF terbaca</span>
+    </div>
+    <input type="file" id="ftInput" accept="image/jpeg,image/png">
+  </div>
+
+  <div class="card hidden" id="ftPreview">
+    <div class="preview"><img id="ftPrevImg" alt="Pratinjau"><div class="fname" id="ftFname"></div></div>
+    <button class="btn" id="ftBtn" onclick="FT.analyze()">Analisis Forensik</button>
+    <p class="note">Citra diproses di server dan tidak disimpan.</p>
+  </div>
+
+  <div class="card hidden" id="ftLoading"><div class="spin"></div><p class="note" id="ftLoadTxt">Menganalisis…</p></div>
+
+  <div class="hidden" id="ftResult">
+    <div class="verdict" id="ftVerdict"><div class="t" id="ftVerdictT"></div><div class="s" id="ftVerdictS"></div></div>
+
+    <div class="metrics">
+      <div class="metric"><div class="v" id="ftWS">-</div><div class="l">Skor gabungan (WS)</div></div>
+      <div class="metric"><div class="v" id="ftT">-</div><div class="l">Ambang (T)</div></div>
+      <div class="metric"><div class="v" id="ftSmeta">-</div><div class="l">Skor Metadata</div></div>
+      <div class="metric"><div class="v" id="ftSnoise">-</div><div class="l">Skor Noise</div></div>
+      <div class="metric"><div class="v" id="ftScnn">-</div><div class="l">Skor CNN</div></div>
+    </div>
+
+    <div class="card">
+      <div class="tabs" id="ftTabs">
+        <div class="tab on" data-p="fusi">Ringkasan &amp; Fusi</div>
+        <div class="tab" data-p="meta">Metadata</div>
+        <div class="tab" data-p="noise">Local Noise Variance</div>
+        <div class="tab" data-p="cnn">CNN MobileNetV2</div>
+        <div class="tab" data-p="berkas">Berkas &amp; Bukti</div>
+      </div>
+      <div class="pane on" id="ftP-fusi"></div>
+      <div class="pane" id="ftP-meta"></div>
+      <div class="pane" id="ftP-noise"></div>
+      <div class="pane" id="ftP-cnn"></div>
+      <div class="pane" id="ftP-berkas"></div>
+    </div>
+
+    <div style="text-align:center">
+      <button class="btn sec" onclick="FT.downloadJSON()">Unduh JSON (bukti)</button>
+      <button class="btn sec" onclick="FT.copyRow()">Salin baris tabel</button>
+      <button class="btn sec" onclick="FT.reset()">Analisis foto lain</button>
+      <p class="note" id="ftCopyNote"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var DEFAULT_API = 'https://forensic-api-tesis.onrender.com';
+  var qs = new URLSearchParams(location.search);
+  var API = (qs.get('api') || DEFAULT_API).replace(/\/$/, '');
+  var KEYS = ['meta', 'noise', 'cnn'];
+  var NAMA = {meta: 'Metadata', noise: 'Local Noise Variance', cnn: 'CNN MobileNetV2'};
+  var file = null, last = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // angka: 4 desimal, koma desimal (gaya penulisan tesis)
+  function f4(v) { return (v === null || v === undefined) ? '–' : Number(v).toFixed(4).replace('.', ','); }
+  function f2(v) { return (v === null || v === undefined) ? '–' : Number(v).toFixed(2).replace('.', ','); }
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+  function dec(b) { return b === null || b === undefined ? '<span class="pill x">tidak ikut</span>' : (b ? '<span class="pill m">manipulasi</span>' : '<span class="pill a">asli</span>'); }
+  function num(id, v) { return '<td class="n" data-v="' + (v === null || v === undefined ? '' : v) + '" data-k="' + id + '">' + f4(v) + '</td>'; }
+  function img(b64, cap) { return b64 ? '<figure><img src="data:image/jpeg;base64,' + b64 + '" alt="' + esc(cap) + '"><figcaption>' + cap + '</figcaption></figure>' : ''; }
+
+  // ---------- server
+  function wake(n) {
+    var el = $('ftServer'), t0 = Date.now();
+    fetch(API + '/health', {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.cnn_loaded) throw new Error('model belum siap');
+      el.style.background = '#dcfce7'; el.style.color = '#15803d'; el.textContent = '● Server siap';
+      $('ftVer').textContent = 'Versi ' + j.version + ' · ' + j.model_cnn;
+    }).catch(function () {
+      if (n < 6) { el.textContent = 'Membangunkan server (±50 detik)…'; setTimeout(function () { wake(n + 1); }, Math.max(0, 10000 - (Date.now() - t0))); }
+      else { el.style.background = '#fee2e2'; el.style.color = '#b91c1c'; el.textContent = '● Server tidak merespons'; }
+    });
+  }
+  wake(0);
+
+  $('ftInput').addEventListener('change', function (e) {
+    file = e.target.files[0]; if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function (ev) {
+      $('ftPrevImg').src = ev.target.result; $('ftFname').textContent = file.name;
+      $('ftPreview').classList.remove('hidden'); $('ftResult').classList.add('hidden');
+    };
+    rd.readAsDataURL(file);
+  });
+
+  $('ftTabs').addEventListener('click', function (e) {
+    var p = e.target.getAttribute('data-p'); if (!p) return;
+    [].forEach.call(document.querySelectorAll('#ft-app .tab'), function (t) { t.classList.toggle('on', t === e.target); });
+    [].forEach.call(document.querySelectorAll('#ft-app .pane'), function (x) { x.classList.toggle('on', x.id === 'ftP-' + p); });
+  });
+
+  function analyze() {
+    if (!file) return;
+    $('ftBtn').disabled = true; $('ftLoading').classList.remove('hidden'); $('ftResult').classList.add('hidden');
+    var fd = new FormData(); fd.append('image', file, file.name);
+    fetch(API + '/analyze', {method: 'POST', body: fd}).then(function (r) { return r.json(); }).then(function (r) {
+      if (r.error) throw new Error(r.error);
+      last = r; render(r);
+    }).catch(function (e) { alert('Analisis gagal: ' + e.message); })
+      .finally(function () { $('ftBtn').disabled = false; $('ftLoading').classList.add('hidden'); });
+  }
+
+  // ---------- tampilan
+  function render(r) {
+    var man = r.is_manipulated, fu = r.fusion, s = r.scores;
+    $('ftVerdict').className = 'verdict ' + (man ? 'manip' : 'asli');
+    $('ftVerdictT').textContent = r.verdict;
+    $('ftVerdictS').textContent = 'WS = ' + f4(r.weighted_score) + (man ? ' ≥ ' : ' < ') + 'T = ' + f2(r.threshold);
+    $('ftWS').textContent = f4(r.weighted_score); $('ftWS').setAttribute('data-v', r.weighted_score);
+    $('ftT').textContent = f2(r.threshold);
+    $('ftSmeta').textContent = f4(s.meta); $('ftSnoise').textContent = f4(s.noise); $('ftScnn').textContent = f4(s.cnn);
+    $('ftWS').style.color = man ? '#dc2626' : '#16a34a';
+    $('ftP-fusi').innerHTML = paneFusi(r);
+    $('ftP-meta').innerHTML = paneMeta(r);
+    $('ftP-noise').innerHTML = paneNoise(r);
+    $('ftP-cnn').innerHTML = paneCnn(r);
+    $('ftP-berkas').innerHTML = paneBerkas(r);
+    $('ftResult').classList.remove('hidden');
+    $('ftCopyNote').textContent = '';
+  }
+
+  function paneFusi(r) {
+    var fu = r.fusion, h = '';
+    h += '<h3>Tabel 1. Skor dan keputusan tiap metode</h3><table><tr><th>Metode</th><th class="n">Skor s<sub>i</sub></th><th class="n">Ambang</th><th>Keputusan tunggal</th></tr>';
+    KEYS.forEach(function (k) {
+      h += '<tr><td>' + NAMA[k] + '</td>' + num('s_' + k, r.scores[k]) + '<td class="n">' + f2(r.thresholds[k]) + '</td><td>' + dec(r.single_decision[k]) + '</td></tr>';
+    });
+    h += '</table>';
+    h += '<h3>Tabel 2. Rincian fusi (weighted scoring pada ruang log-odds)</h3>';
+    h += '<table><tr><th>Metode</th><th class="n">s<sub>i</sub> dibatasi</th><th class="n">logit(s<sub>i</sub>)</th><th class="n">Bobot w<sub>i</sub></th><th class="n">Kontribusi w<sub>i</sub>·logit(s<sub>i</sub>)</th></tr>';
+    h += '<tr><td>Intersep b<sub>0</sub></td><td class="n">–</td><td class="n">–</td><td class="n">–</td>' + num('b0', fu.b0) + '</tr>';
+    fu.rincian.forEach(function (x) {
+      h += '<tr><td>' + NAMA[x.metode] + (x.tersedia ? '' : ' <span class="pill x">tidak tersedia</span>') + '</td>' +
+        num('sc_' + x.metode, x.skor_dibatasi) + num('lg_' + x.metode, x.logit) + num('w_' + x.metode, x.bobot) + num('k_' + x.metode, x.kontribusi) + '</tr>';
+    });
+    h += '<tr class="tot"><td colspan="4">z = b<sub>0</sub> + Σ kontribusi</td>' + num('z', fu.z) + '</tr>';
+    h += '<tr class="tot"><td colspan="4">WS = σ(z) = 1 / (1 + e<sup>−z</sup>)</td>' + num('ws', fu.ws) + '</tr></table>';
+    var terms = fu.rincian.filter(function (x) { return x.tersedia; }).map(function (x) { return '(' + f4(x.bobot) + ' × ' + f4(x.logit) + ')'; });
+    h += '<div class="formula">z  = ' + f4(fu.b0) + (terms.length ? ' + ' + terms.join(' + ') : '') + '\n   = ' + f4(fu.z) +
+      '\nWS = σ(' + f4(fu.z) + ') = ' + f4(fu.ws) + '\nKeputusan: WS ' + (r.is_manipulated ? '≥' : '<') + ' T (' + f2(fu.T) + ') → ' + esc(r.verdict) + '</div>';
+    h += '<div class="info">s<sub>i</sub> dibatasi ke rentang [' + f2(fu.eps) + '; ' + f2(1 - fu.eps) + '] sebelum dihitung logit-nya agar nilai 0 atau 1 tidak menghasilkan tak hingga. ' +
+      'Metode yang tidak tersedia (mis. metadata tanpa EXIF kamera) menyumbang 0, sehingga tidak dianggap bukti asli maupun bukti manipulasi.</div>';
+    if (r.catatan_parameter) h += '<div class="warn"><b>Catatan parameter:</b> ' + esc(r.catatan_parameter) + '</div>';
+    return h;
+  }
+
+  var IND = {struktur_berkas: 'Struktur berkas (ekstensi vs isi)', merek_tidak_dikenal: 'Merek kamera', model_tidak_valid: 'Model kamera vs merek',
+    software_editing: 'Software editing/AI', software_tidak_wajar: 'Software / firmware', timestamp_tidak_wajar: 'Timestamp'};
+  var STAT = {wajar: ['a', 'Wajar — EXIF kamera ada dan konsisten'], tidak_wajar: ['m', 'Tidak wajar — ada bukti pemalsuan'],
+    tidak_tersedia: ['x', 'Tidak tersedia — EXIF kamera tidak ada (tidak ikut fusi)']};
+
+  function paneMeta(r) {
+    var m = r.detail.metadata, st = STAT[m.status] || ['x', m.status], h = '';
+    h += '<p>Status metadata: <span class="pill ' + st[0] + '">' + st[1] + '</span> &nbsp; Skor: <b data-k="s_meta_detail">' + f4(m.score) + '</b></p>';
+    h += '<h3>Tabel 3. Identitas kamera dari EXIF</h3><table>';
+    var rows = [['Merek (tag Make)', m.make], ['Merek menurut database', m.merek_db], ['Model (tag Model)', m.model],
+      ['Nama perangkat (database)', m.nama_perangkat], ['Tahun rilis model (Apple)', m.tahun_rilis_model], ['Software', m.software],
+      ['DateTimeOriginal', m.datetime_original], ['DateTime (modifikasi)', m.exif_lain.DateTime], ['DateTimeDigitized', m.exif_lain.DateTimeDigitized],
+      ['OffsetTime', m.exif_lain.OffsetTime], ['Lensa', m.exif_lain.LensModel], ['Focal length', m.exif_lain.FocalLength],
+      ['Ukuran menurut EXIF', m.exif_lain.ExifImageWidth ? m.exif_lain.ExifImageWidth + ' × ' + m.exif_lain.ExifImageHeight : ''],
+      ['Orientation', m.exif_lain.Orientation], ['Jumlah tag EXIF', m.exif_count], ['Ekstensi berkas', m.ekstensi], ['Format isi berkas (signature)', m.format_berkas]];
+    rows.forEach(function (x) { h += '<tr><td style="width:45%;color:#555">' + x[0] + '</td><td>' + (x[1] === null || x[1] === undefined || x[1] === '' ? '<span style="color:#aaa">–</span>' : esc(x[1])) + '</td></tr>'; });
+    h += '</table>';
+    h += '<h3>Tabel 4. Indikator anomali metadata</h3><table><tr><th>Indikator</th><th>Nilai</th><th>Hasil</th><th class="n">Bobot</th></tr>';
+    m.indikator.forEach(function (i) {
+      h += '<tr><td>' + (IND[i.kode] || i.kode) + '</td><td class="mono">' + esc(i.nilai) + '<div style="color:#666;font-family:inherit">' + esc(i.keterangan) + '</div></td><td>' +
+        (i.anomali ? '<span class="pill m">anomali</span>' : '<span class="pill a">wajar</span>') + '</td>' + num('bobot_' + i.kode, i.bobot) + '</tr>';
+    });
+    h += '</table>';
+    var an = m.indikator.filter(function (i) { return i.anomali; });
+    if (m.status === 'tidak_tersedia') {
+      h += '<div class="formula">EXIF kamera tidak ada → status "tidak tersedia", skor tidak dihitung, kontribusi fusi = 0</div>';
+    } else {
+      h += '<div class="formula">S_meta = 1 − Π(1 − bobot anomali)   [noisy-OR]\n       = 1 − ' + (an.length ? an.map(function (i) { return '(1 − ' + f2(i.bobot) + ')'; }).join(' × ') : '1') +
+        '\n       = 1 − ' + f4(m.noisy_or.p_tidak_anomali) + ' = ' + f4(m.score) + '</div>';
+    }
+    h += '<div class="info">Validasi merek dan model memakai database kamera (daftar resmi Google Play Supported Devices dan daftar model iPhone). ' +
+      'Bobot indikator adalah aturan pakar yang ditetapkan sebelum pengujian.</div>';
+    return h;
+  }
+
+  function featTable(pm, id) {
+    var h = '<table><tr><th>Fitur x<sub>j</sub></th><th class="n">Nilai</th><th class="n">μ</th><th class="n">σ</th><th class="n">(x−μ)/σ</th><th class="n">Koef β<sub>j</sub></th><th class="n">β<sub>j</sub>·(x−μ)/σ</th></tr>';
+    h += '<tr><td>Intersep</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td>' + num(id + '_b', pm.intersep) + '</tr>';
+    pm.fitur.forEach(function (x, j) {
+      h += '<tr><td class="mono">' + esc(x.fitur) + '</td>' + num(id + '_x' + j, x.nilai) + num(id + '_mu' + j, x.mu) + num(id + '_sd' + j, x.sd) +
+        num(id + '_zs' + j, x.terstandar) + num(id + '_c' + j, x.koef) + num(id + '_h' + j, x.hasil) + '</tr>';
+    });
+    h += '<tr class="tot"><td colspan="6">z = intersep + Σ β<sub>j</sub>·(x−μ)/σ</td>' + num(id + '_z', pm.z) + '</tr>';
+    h += '<tr class="tot"><td colspan="6">Skor = σ(z)</td>' + num(id + '_s', pm.skor) + '</tr></table>';
+    return h;
+  }
+
+  function paneNoise(r) {
+    var n = r.detail.noise, pm = r.perhitungan_metode.noise, fc = r.detail.face, h = '';
+    if (!pm) return '<div class="warn">Wajah tidak terdeteksi, sehingga Local Noise Variance (wajah vs latar) tidak dapat dihitung dan tidak ikut fusi.</div>';
+    h += '<div class="info">Derau lokal diukur dari residu filter Laplacian Immerkær: |I∗M|·√(π/2)/6. ' +
+      'Median residu di area wajah (hijau) dibandingkan dengan latar (merah) dalam jendela 3× kotak wajah. Wajah hasil face swap cenderung lebih halus (derau lebih rendah) daripada latar.</div>';
+    h += '<div class="imgs">' + img(r.visual.area_wajah_latar, 'Area wajah (hijau) dan latar (merah)') + img(r.visual.noise_heatmap, 'Peta residu derau (terang = derau tinggi)') + '</div>';
+    h += '<h3>Tabel 5. Nilai derau wajah dan latar</h3><table>';
+    h += '<tr><td>Median derau wajah (n<sub>wajah</sub>)</td>' + num('n_face', n.noise_face) + '</tr>';
+    h += '<tr><td>Median derau latar (n<sub>latar</sub>)</td>' + num('n_bg', n.noise_bg) + '</tr>';
+    h += '<tr><td>Rasio log r = ln((n<sub>wajah</sub>+0,05)/(n<sub>latar</sub>+0,05))</td>' + num('n_r', n.noise_ratio) + '</tr></table>';
+    h += '<h3>Tabel 6. Perhitungan skor Noise (regresi logistik terstandardisasi)</h3>' + featTable(pm, 'noise');
+    h += '<p>Keputusan tunggal (skor ≥ ' + f2(r.thresholds.noise) + '): ' + dec(r.single_decision.noise) + '</p>';
+    return h;
+  }
+
+  function paneCnn(r) {
+    var c = r.detail.cnn, pm = r.perhitungan_metode.cnn, h = '';
+    h += '<div class="info">MobileNetV2 (Sandler dkk., 2018) yang dilatih ulang untuk wajah asli vs face swap/sintetis. Masukan: crop wajah YuNet (2× kotak wajah) diubah ke 224×224 piksel, dinormalisasi /255. ' +
+      'Keluaran model = p(asli); skor mentah = 1 − p(asli), lalu dikalibrasi (Platt scaling).</div>';
+    h += '<div class="imgs">' + img(r.visual.cnn_crop, 'Masukan CNN 224×224 ' + (c.crop_wajah ? '(crop wajah)' : '(citra utuh, wajah tidak terdeteksi)')) +
+      img(r.visual.citra_kotak_wajah, 'Kotak wajah hasil deteksi YuNet') + '</div>';
+    h += '<h3>Tabel 7. Keluaran CNN</h3><table>';
+    h += '<tr><td>p(asli) — keluaran sigmoid model</td>' + num('cnn_p', c.cnn_p_real) + '</tr>';
+    h += '<tr><td>Skor mentah = 1 − p(asli)</td>' + num('cnn_raw', c.cnn_raw) + '</tr></table>';
+    h += '<h3>Tabel 8. Kalibrasi skor CNN</h3>' + featTable(pm, 'cnn');
+    h += '<p>Keputusan tunggal (skor ≥ ' + f2(r.thresholds.cnn) + '): ' + dec(r.single_decision.cnn) + '</p>';
+    return h;
+  }
+
+  function paneBerkas(r) {
+    var b = r.berkas, fc = r.detail.face, ci = r.detail.citra, h = '<h3>Tabel 9. Identitas berkas dan proses</h3><table>';
+    var rows = [['Nama berkas', esc(b.nama)], ['Ukuran', b.ukuran_byte.toLocaleString('id-ID') + ' byte'], ['SHA-256', '<span class="mono">' + b.sha256 + '</span>'],
+      ['Dimensi (setelah koreksi orientasi)', ci.lebar + ' × ' + ci.tinggi + ' piksel'],
+      ['Wajah terdeteksi (YuNet)', fc ? 'Ya, ' + fc.count + ' wajah (dipakai yang terbesar)' : 'Tidak'],
+      ['Keyakinan deteksi wajah', fc ? f4(fc.confidence) : '–'],
+      ['Kotak wajah (x, y, lebar, tinggi)', fc ? fc.box.map(function (v) { return Math.round(v); }).join(', ') : '–'],
+      ['Waktu proses server', f2(b.waktu_proses_ms / 1000) + ' detik'], ['Versi sistem', esc(r.version)], ['Model CNN', esc(r.model_cnn)]];
+    rows.forEach(function (x) { h += '<tr><td style="width:40%;color:#555">' + x[0] + '</td><td>' + x[1] + '</td></tr>'; });
+    h += '</table><div class="info">SHA-256 mencatat sidik jari berkas yang dianalisis, sehingga hasil di tabel BAB IV dapat dicocokkan kembali dengan berkas aslinya. ' +
+      '"Unduh JSON" menyimpan seluruh angka tanpa pembulatan; "Salin baris tabel" menyalin satu baris berformat tab untuk ditempel ke Excel.</div>';
+    return h;
+  }
+
+  function rowText(r) {
+    var m = r.detail.metadata;
+    var cols = [r.berkas.nama, r.berkas.sha256.slice(0, 12), m.status, m.make, m.model, f4(r.scores.meta), f4(r.scores.noise), f4(r.scores.cnn),
+      f4(r.fusion.z), f4(r.weighted_score), f2(r.threshold), r.is_manipulated ? 'Manipulasi' : 'Asli'];
+    return 'Berkas\tSHA-256 (12)\tStatus metadata\tMerek\tModel\tS_meta\tS_noise\tS_cnn\tz\tWS\tT\tKeputusan\n' + cols.join('\t');
+  }
+
+  window.FT = {
+    analyze: analyze,
+    reset: function () { file = null; last = null; $('ftInput').value = ''; ['ftPreview', 'ftResult'].forEach(function (i) { $(i).classList.add('hidden'); }); window.scrollTo(0, 0); },
+    downloadJSON: function () {
+      if (!last) return;
+      var o = JSON.parse(JSON.stringify(last)); delete o.visual;
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], {type: 'application/json'}));
+      a.download = 'hasil_' + (last.berkas.nama || 'citra').replace(/\.[^.]+$/, '') + '.json'; a.click();
+    },
+    copyRow: function () {
+      if (!last) return;
+      var t = rowText(last);
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $('ftCopyNote').textContent = 'Baris tabel disalin.'; })
+        .catch(function () { $('ftCopyNote').textContent = t; });
+    },
+    _last: function () { return last; }
+  };
+})();
+</script>
