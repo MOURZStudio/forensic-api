@@ -1,17 +1,17 @@
-# finetune_cnn_tambahan.py — fine-tune lanjutan CNN tesis (v1 -> v2) dengan 32 foto folder "CNN Train"
-# (12 asli screenshot Instagram + 20 face swap Pixnova; fake PNG dikompres ulang JPEG q=90 sebelum crop).
-# Skrip yang dijalankan apa adanya; jalur /tmp/cnn = keluaran train_cnn_tesis.py prep/train.
-# Model akhir = epoch ke-3 (ditetapkan sebelum melihat 100 foto uji).
+# finetune_cnn_tambahan.py — fine-tune lanjutan CNN tesis (v1 -> v3) dengan foto folder "CNN Train"
+# (Real + Real 2: 46 asli screenshot Instagram; Fake Piknova + Fake Piknova 2: 70 face swap Pixnova;
+# fake PNG dikompres ulang JPEG q=90 sebelum crop; 5 crop bukan wajah dibuang). Jalur /tmp/cnn = keluaran
+# train_cnn_tesis.py prep/train dan prep foto tambahan. Model akhir = epoch ke-3 (ditetapkan sebelum melihat 100 foto uji).
 import numpy as np, tensorflow as tf, json
 from tensorflow import keras
 from tensorflow.keras import layers
 tf.random.set_seed(7); np.random.seed(7)
 X=np.load('/tmp/cnn/X_train.npy',mmap_mode='r'); y=np.load('/tmp/cnn/y_train.npy')
-Xe=np.load('/tmp/cnn/X_extra.npy'); ye=np.load('/tmp/cnn/y_extra.npy')
-keep=np.ones(len(ye),bool); keep[22]=False   # crop salah (YuNet mendeteksi objek bukan wajah)
+Xe=np.load('/tmp/cnn/X_extra2.npy'); ye=np.load('/tmp/cnn/y_extra2.npy')
+keep=np.ones(len(ye),bool); keep[[22,40,106,112,114]]=False   # crop salah (YuNet mendeteksi objek bukan wajah)
 Xe,ye=Xe[keep],ye[keep]
 Xv=np.load('/tmp/cnn/X_valid.npy'); yv=np.load('/tmp/cnn/y_valid.npy')
-N=len(y); P_EXTRA=0.08
+N=len(y); P_EXTRA=0.10
 def gen():
     while True:
         if np.random.rand()<P_EXTRA:
@@ -35,8 +35,8 @@ for l in base.layers[:100]: l.trainable=False
 for l in base.layers:
     if isinstance(l,layers.BatchNormalization): l.trainable=False
 m.compile(keras.optimizers.Adam(5e-5),'binary_crossentropy',metrics=[keras.metrics.AUC(name='auc'),'accuracy'])
-ck=keras.callbacks.ModelCheckpoint('/tmp/cnn/best_extra.keras',monitor='val_auc',mode='max',save_best_only=True)
+ck=keras.callbacks.ModelCheckpoint('/tmp/cnn/best_extra2.keras',monitor='val_auc',mode='max',save_best_only=True)
 h=m.fit(ds,steps_per_epoch=N//64,epochs=3,validation_data=vds,callbacks=[ck],verbose=2)
-m.save('/tmp/cnn/final_extra.keras')
+m.save('/tmp/cnn/final_extra2.keras')
 p=m.predict(Xe.astype(np.float32)/255.,verbose=0)[:,0]
 print('train-extra acc', ((p>=.5)==(ye==1)).mean())

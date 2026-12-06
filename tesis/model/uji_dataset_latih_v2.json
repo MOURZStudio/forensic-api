@@ -1,0 +1,1 @@
+{"of": {"n": 2000, "akurasi": 0.861}, "k140": {"n": 1000, "akurasi": 0.896}, "semua": {"n": 3000, "akurasi": 0.873}, "catatan": "v2 = v1 + fine-tune 3 epoch dengan 32 foto CNN Train (12 asli + 20 face swap Pixnova, fake dikompres ulang JPEG q=90)"}

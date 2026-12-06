@@ -80,13 +80,15 @@ Pada 100 foto tesis: StyleGAN G6 10/10 (lama 9/10), tetapi face swap G4 tetap ti
 karena face swap pada data uji (resolusi tinggi, blending halus) berbeda dengan face swap pada data latih (kesenjangan domain).
 Model publikasi tidak diubah; model tesis ada di `model/cnn_mobilenetv2_tesis.tflite`.
 
-### Fine-tune lanjutan dengan foto Pixnova (CNN v2)
-Model v1 di-fine-tune 3 epoch lagi (`finetune_cnn_tambahan.py`) dengan tambahan 32 foto dari folder peneliti "CNN Train"
-(12 asli + 20 face swap Pixnova pada wajah berbeda dari data uji; fake PNG dikompres ulang JPEG agar CNN tidak belajar beda format),
-dicampur 8% per batch dengan 26.000 wajah sebelumnya. Uji dataset latih: akurasi 87,3%. Pada 100 foto tesis, face swap G4
-naik dari 1/20 menjadi 7/20 (CNN saja). v1 disimpan sebagai `model/cnn_mobilenetv2_tesis_v1.tflite`.
+### Fine-tune lanjutan dengan foto Pixnova (CNN v2 dan v3)
+Model v1 di-fine-tune 3 epoch lagi (`finetune_cnn_tambahan.py`) dengan foto dari folder peneliti "CNN Train" yang dicampur
+dengan 26.000 wajah sebelumnya. Face swap PNG dikompres ulang ke JPEG agar CNN tidak belajar perbedaan format.
+Wajah pada foto tambahan berbeda dari subjek 100 foto uji.
+- v2: 12 asli + 20 face swap Pixnova. Face swap uji G4 (CNN saja): 7/20.
+- **v3 (dipakai)**: 46 asli + 70 face swap Pixnova (5 crop bukan wajah dibuang). G4: **16/20** sebelum kalibrasi;
+  uji dataset latih 86,3%. v1 dan v2 disimpan di `model/`.
 
-## Ringkasan hasil (detail: `hasil/ringkasan.md`, CNN v2)
+## Ringkasan hasil (detail: `hasil/ringkasan.md`, CNN v3)
 
 | Sistem | A: data apa adanya | B: swap disimpan JPEG | W: simulasi WhatsApp |
 |---|---|---|---|
@@ -94,24 +96,26 @@ naik dari 1/20 menjadi 7/20 (CNN saja). v1 disimpan sebagai `model/cnn_mobilenet
 | `app_v2.py`, gabungan 4 metode lama | 50% | – | – |
 | Metadata saja | 90% | 70% | 70% |
 | Local Noise Variance saja | 68% | 68% | 74% |
-| CNN v2 saja | 62% | 62% | 75% |
-| **Fusi 3 metode (utama, CNN v2)** | **95%** | **89%** | **78%** |
+| CNN v3 saja | 67% | 67% | 78% |
+| **Fusi 3 metode (utama, CNN v3)** | **93%** | **89%** | **82%** |
+| Fusi 3 metode, CNN v2 | 95% | 89% | 78% |
 | Fusi 3 metode, CNN v1 | 94% | 87% | 76% |
 | Fusi 3 metode, CNN publikasi | 91% | 86% | 78% |
 
-McNemar fusi 3 metode vs metode tunggal (skenario B): Metadata p = 0,00007; Noise p = 0,0001; CNN p < 0,001.
-Skenario A vs Metadata p = 0,18; skenario W tidak signifikan (AUC fusi 0,840 vs CNN 0,757, Noise 0,748).
-Bobot fusi (log-odds, 250 fold): Metadata 1,80 ± 0,07; Noise 1,06 ± 0,14; CNN 0,99 ± 0,11.
+McNemar fusi 3 metode vs metode tunggal: skenario B Metadata p = 0,0002, Noise p = 0,0003, CNN p < 0,001;
+skenario W Metadata p = 0,043, Noise p = 0,077, CNN p = 0,39; skenario A vs Metadata p = 0,51.
+AUC fusi skenario W 0,880 (Noise 0,748, CNN 0,845). Label piksel: CNN v3 78,8% (AUC 0,845), Noise 82,5% (AUC 0,825).
+Bobot fusi (log-odds, 250 fold): Metadata 1,85 ± 0,08; Noise 0,99 ± 0,14; CNN 1,04 ± 0,08.
 
 ## Temuan penting
 1. Hipotesis "integrasi menurunkan kesalahan dibanding metode tunggal" **didukung**, terutama pada skenario realistis B.
 2. **Local Noise Variance** adalah metode piksel terkuat (label piksel: akurasi 82,5%, AUC 0,825) dan satu-satunya
    yang mendeteksi face swap tanpa metadata (16/20 di skenario B). Dipertahankan.
 3. **ELA** tidak berkontribusi dan dikeluarkan.
-4. CNN mulai mengenali face swap Pixnova setelah diberi 20 contoh dari alat yang sama (G4 7/20), tetapi detektor face swap
-   utama tetap Local Noise Variance (16/20). Dalam fusi, kontribusi CNN pada akurasi belum signifikan
-   (skenario B: fusi tanpa CNN 88% vs 89%, McNemar p = 1), terlihat pada AUC skenario WhatsApp (0,747 -> 0,840).
-   Penambahan contoh face swap Pixnova/alat lain kemungkinan masih menaikkan kinerja CNN.
+4. Setelah dilatih dengan 70 contoh face swap Pixnova, CNN v3 menjadi metode piksel yang setara dengan Noise
+   (AUC 0,845 vs 0,825) dan paling tahan kompresi WhatsApp (G4 12/20 vs Noise 6/20). Noise dan CNN saling melengkapi:
+   pada simulasi WhatsApp fusi mencapai 82% (AUC 0,880). Kekurangannya, positif palsu CNN pada foto asli naik
+   (G1 4/20 salah), dan kontribusi tiap metode piksel dalam fusi masih belum signifikan pada n = 100.
 5. Keterbatasan: 100 citra dari sedikit perangkat, 20 face swap dari sedikit foto sumber, edit metadata yang kasar.
 
 ## Cara menjalankan
