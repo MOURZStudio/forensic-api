@@ -7,6 +7,9 @@
   dibulatkan 4 desimal dan memakai koma desimal. Tombol "Unduh JSON" menyimpan keluaran
   mentah sebagai bukti untuk BAB IV.
 
+  Catatan: jangan pakai tag heading (h2-h6) di dalam script; plugin Easy Table of Contents
+  menyisipkan markup ke dalam string JavaScript dan membuat script gagal.
+
   Alamat API: ubah variabel DEFAULT_API di bawah setelah API tesis di-deploy,
   atau uji dengan parameter URL ?api=http://localhost:5002
 -->
@@ -14,7 +17,7 @@
 #ft-app{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a;max-width:860px;margin:0 auto;padding:20px 12px;background:#f8f9fa;line-height:1.45}
 #ft-app *{box-sizing:border-box}
 #ft-app h1{font-size:21px;font-weight:600;margin:0 0 4px}
-#ft-app h3{font-size:14px;font-weight:600;margin:16px 0 8px}
+#ft-app .ft-h{font-size:14px;font-weight:600;margin:16px 0 8px}
 #ft-app .sub{font-size:13px;color:#666;margin:0 0 8px}
 #ft-app .badge-v{display:inline-block;font-size:11px;padding:2px 8px;border-radius:5px;background:#e0f2fe;color:#0369a1;font-weight:600;margin:0 4px 16px 0}
 #ft-app .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;margin-bottom:16px}
@@ -210,12 +213,12 @@
 
   function paneFusi(r) {
     var fu = r.fusion, h = '';
-    h += '<h3>Tabel 1. Skor dan keputusan tiap metode</h3><table><tr><th>Metode</th><th class="n">Skor s<sub>i</sub></th><th class="n">Ambang</th><th>Keputusan tunggal</th></tr>';
+    h += '<div class="ft-h">Tabel 1. Skor dan keputusan tiap metode</div><table><tr><th>Metode</th><th class="n">Skor s<sub>i</sub></th><th class="n">Ambang</th><th>Keputusan tunggal</th></tr>';
     KEYS.forEach(function (k) {
       h += '<tr><td>' + NAMA[k] + '</td>' + num('s_' + k, r.scores[k]) + '<td class="n">' + f2(r.thresholds[k]) + '</td><td>' + dec(r.single_decision[k]) + '</td></tr>';
     });
     h += '</table>';
-    h += '<h3>Tabel 2. Rincian fusi (weighted scoring pada ruang log-odds)</h3>';
+    h += '<div class="ft-h">Tabel 2. Rincian fusi (weighted scoring pada ruang log-odds)</div>';
     h += '<table><tr><th>Metode</th><th class="n">s<sub>i</sub> dibatasi</th><th class="n">logit(s<sub>i</sub>)</th><th class="n">Bobot w<sub>i</sub></th><th class="n">Kontribusi w<sub>i</sub>·logit(s<sub>i</sub>)</th></tr>';
     h += '<tr><td>Intersep b<sub>0</sub></td><td class="n">–</td><td class="n">–</td><td class="n">–</td>' + num('b0', fu.b0) + '</tr>';
     fu.rincian.forEach(function (x) {
@@ -241,7 +244,7 @@
   function paneMeta(r) {
     var m = r.detail.metadata, st = STAT[m.status] || ['x', m.status], h = '';
     h += '<p>Status metadata: <span class="pill ' + st[0] + '">' + st[1] + '</span> &nbsp; Skor: <b data-k="s_meta_detail">' + f4(m.score) + '</b></p>';
-    h += '<h3>Tabel 3. Identitas kamera dari EXIF</h3><table>';
+    h += '<div class="ft-h">Tabel 3. Identitas kamera dari EXIF</div><table>';
     var rows = [['Merek (tag Make)', m.make], ['Merek menurut database', m.merek_db], ['Model (tag Model)', m.model],
       ['Nama perangkat (database)', m.nama_perangkat], ['Tahun rilis model (Apple)', m.tahun_rilis_model], ['Software', m.software],
       ['DateTimeOriginal', m.datetime_original], ['DateTime (modifikasi)', m.exif_lain.DateTime], ['DateTimeDigitized', m.exif_lain.DateTimeDigitized],
@@ -250,7 +253,7 @@
       ['Orientation', m.exif_lain.Orientation], ['Jumlah tag EXIF', m.exif_count], ['Ekstensi berkas', m.ekstensi], ['Format isi berkas (signature)', m.format_berkas]];
     rows.forEach(function (x) { h += '<tr><td style="width:45%;color:#555">' + x[0] + '</td><td>' + (x[1] === null || x[1] === undefined || x[1] === '' ? '<span style="color:#aaa">–</span>' : esc(x[1])) + '</td></tr>'; });
     h += '</table>';
-    h += '<h3>Tabel 4. Indikator anomali metadata</h3><table><tr><th>Indikator</th><th>Nilai</th><th>Hasil</th><th class="n">Bobot</th></tr>';
+    h += '<div class="ft-h">Tabel 4. Indikator anomali metadata</div><table><tr><th>Indikator</th><th>Nilai</th><th>Hasil</th><th class="n">Bobot</th></tr>';
     m.indikator.forEach(function (i) {
       h += '<tr><td>' + (IND[i.kode] || i.kode) + '</td><td class="mono">' + esc(i.nilai) + '<div style="color:#666;font-family:inherit">' + esc(i.keterangan) + '</div></td><td>' +
         (i.anomali ? '<span class="pill m">anomali</span>' : '<span class="pill a">wajar</span>') + '</td>' + num('bobot_' + i.kode, i.bobot) + '</tr>';
@@ -286,11 +289,11 @@
     h += '<div class="info">Derau lokal diukur dari residu filter Laplacian Immerkær: |I∗M|·√(π/2)/6. ' +
       'Median residu di area wajah (hijau) dibandingkan dengan latar (merah) dalam jendela 3× kotak wajah. Wajah hasil face swap cenderung lebih halus (derau lebih rendah) daripada latar.</div>';
     h += '<div class="imgs">' + img(r.visual.area_wajah_latar, 'Area wajah (hijau) dan latar (merah)') + img(r.visual.noise_heatmap, 'Peta residu derau (terang = derau tinggi)') + '</div>';
-    h += '<h3>Tabel 5. Nilai derau wajah dan latar</h3><table>';
+    h += '<div class="ft-h">Tabel 5. Nilai derau wajah dan latar</div><table>';
     h += '<tr><td>Median derau wajah (n<sub>wajah</sub>)</td>' + num('n_face', n.noise_face) + '</tr>';
     h += '<tr><td>Median derau latar (n<sub>latar</sub>)</td>' + num('n_bg', n.noise_bg) + '</tr>';
     h += '<tr><td>Rasio log r = ln((n<sub>wajah</sub>+0,05)/(n<sub>latar</sub>+0,05))</td>' + num('n_r', n.noise_ratio) + '</tr></table>';
-    h += '<h3>Tabel 6. Perhitungan skor Noise (regresi logistik terstandardisasi)</h3>' + featTable(pm, 'noise');
+    h += '<div class="ft-h">Tabel 6. Perhitungan skor Noise (regresi logistik terstandardisasi)</div>' + featTable(pm, 'noise');
     h += '<p>Keputusan tunggal (skor ≥ ' + f2(r.thresholds.noise) + '): ' + dec(r.single_decision.noise) + '</p>';
     return h;
   }
@@ -301,16 +304,16 @@
       'Keluaran model = p(asli); skor mentah = 1 − p(asli), lalu dikalibrasi (Platt scaling).</div>';
     h += '<div class="imgs">' + img(r.visual.cnn_crop, 'Masukan CNN 224×224 ' + (c.crop_wajah ? '(crop wajah)' : '(citra utuh, wajah tidak terdeteksi)')) +
       img(r.visual.citra_kotak_wajah, 'Kotak wajah hasil deteksi YuNet') + '</div>';
-    h += '<h3>Tabel 7. Keluaran CNN</h3><table>';
+    h += '<div class="ft-h">Tabel 7. Keluaran CNN</div><table>';
     h += '<tr><td>p(asli) — keluaran sigmoid model</td>' + num('cnn_p', c.cnn_p_real) + '</tr>';
     h += '<tr><td>Skor mentah = 1 − p(asli)</td>' + num('cnn_raw', c.cnn_raw) + '</tr></table>';
-    h += '<h3>Tabel 8. Kalibrasi skor CNN</h3>' + featTable(pm, 'cnn');
+    h += '<div class="ft-h">Tabel 8. Kalibrasi skor CNN</div>' + featTable(pm, 'cnn');
     h += '<p>Keputusan tunggal (skor ≥ ' + f2(r.thresholds.cnn) + '): ' + dec(r.single_decision.cnn) + '</p>';
     return h;
   }
 
   function paneBerkas(r) {
-    var b = r.berkas, fc = r.detail.face, ci = r.detail.citra, h = '<h3>Tabel 9. Identitas berkas dan proses</h3><table>';
+    var b = r.berkas, fc = r.detail.face, ci = r.detail.citra, h = '<div class="ft-h">Tabel 9. Identitas berkas dan proses</div><table>';
     var rows = [['Nama berkas', esc(b.nama)], ['Ukuran', b.ukuran_byte.toLocaleString('id-ID') + ' byte'], ['SHA-256', '<span class="mono">' + b.sha256 + '</span>'],
       ['Dimensi (setelah koreksi orientasi)', ci.lebar + ' × ' + ci.tinggi + ' piksel'],
       ['Wajah terdeteksi (YuNet)', fc ? 'Ya, ' + fc.count + ' wajah (dipakai yang terbesar)' : 'Tidak'],
