@@ -50,3 +50,10 @@ Uji batch data uji (kode yang sama dengan API):
 ```
 python evaluate_publikasi.py data_uji/ hasil/
 ```
+
+---
+
+## Versi Tesis (`tesis/`)
+
+Sistem tesis 4 metode (Metadata, ELA, Local Noise Variance, CNN MobileNetV2) dengan fusi log-odds terkalibrasi.
+Terpisah dari versi publikasi (dibekukan) dan `app_v2.py`. Lihat `tesis/README.md` dan `docs/CATATAN_PUBLIKASI.md`.
