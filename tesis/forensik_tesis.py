@@ -55,7 +55,8 @@ CNN_H5_PATH = os.path.join(ROOT, 'cnn_mobilenetv2_forensik.h5')
 if not os.path.exists(CNN_TFLITE_PATH):
     CNN_TFLITE_PATH = os.path.join(ROOT, 'cnn_mobilenetv2_forensik.tflite')
 
-VERSION = 'tesis-1.1'
+VERSION = 'tesis-1.2'
+METHODS = ('meta', 'noise', 'cnn')   # metode utama tesis (ELA dikeluarkan)
 
 # ---------------------------------------------------------------- parameter tetap
 FACE_DETECT_MAX = 1280   # sisi terpanjang saat deteksi wajah
@@ -235,7 +236,8 @@ def run_metadata(file_bytes, img, filename=None, now=None):
     ind = []
 
     def add(kode, ok, nilai, ket):
-        ind.append({'kode': kode, 'anomali': not ok, 'nilai': str(nilai)[:120], 'keterangan': ket})
+        ind.append({'kode': kode, 'anomali': not ok, 'nilai': str(nilai)[:120], 'keterangan': ket,
+                    'bobot': META_EVIDENCE[kode]})
 
     # struktur berkas: tanda tangan berkas vs ekstensi
     sig = file_signature(file_bytes)
@@ -246,12 +248,19 @@ def run_metadata(file_bytes, img, filename=None, now=None):
             'Ekstensi %s tetapi isi berkas %s (berkas diubah/dikonversi)' % (ext, sig))
 
     has_camera_exif = bool(make or model or t_orig)
+    merek_db, nama_perangkat, tahun_rilis = None, None, None
     if has_camera_exif:
         b = db.brand(make)
+        merek_db = b[0] if b else None
         add('merek_tidak_dikenal', b is not None, make or '-',
             'Merek dikenal (%s)' % b[0] if b else 'Merek tidak dikenal / tidak ada')
         valid, ket, info = db.validate_model(make, model) if b else (True, 'dilewati (merek tidak dikenal)', None)
         add('model_tidak_valid', valid, model or '-', ket)
+        if valid and merek_db == 'Apple':
+            nama_perangkat = model
+            tahun_rilis = info[0] if info else None
+        elif valid and model.strip().lower() in db.android:
+            nama_perangkat = db.android[model.strip().lower()][0][1]
         cat, ket_sw = db.classify_software(make, model, software, info)
         if cat == 'editing':
             add('software_editing', False, software, ket_sw)
@@ -276,6 +285,9 @@ def run_metadata(file_bytes, img, filename=None, now=None):
             p_ok *= (1.0 - META_EVIDENCE[i['kode']])
     s = 1.0 - p_ok
     anomalies = [i for i in ind if i['anomali']]
+    exif_extra = {k: str(exif.get(k, '') or '').strip('\x00 ')[:80] for k in
+                  ('DateTime', 'DateTimeDigitized', 'OffsetTime', 'LensModel', 'FocalLength', 'ExifImageWidth',
+                   'ExifImageHeight', 'Orientation')}
     if anomalies:
         status = 'tidak_wajar'
     elif has_camera_exif:
@@ -286,7 +298,10 @@ def run_metadata(file_bytes, img, filename=None, now=None):
         'method': 'Metadata', 'status': status,
         'score': round(s, 4) if status != 'tidak_tersedia' else None,
         'make': make, 'model': model, 'software': software, 'datetime_original': str(t_orig),
-        'exif_count': len(exif), 'format_berkas': sig, 'indikator': ind,
+        'merek_db': merek_db, 'nama_perangkat': nama_perangkat, 'tahun_rilis_model': tahun_rilis,
+        'exif_count': len(exif), 'exif_lain': exif_extra, 'format_berkas': sig, 'ekstensi': ext,
+        'noisy_or': {'p_tidak_anomali': round(p_ok, 6), 'jumlah_anomali': len(anomalies)},
+        'indikator': ind,
     }
 
 
@@ -430,33 +445,42 @@ def run_cnn_features(img, face):
     else:
         crop = img
         crop.thumbnail((600, 600))
-    p = cnn_p_real(crop.resize((224, 224), Image.BILINEAR))
-    return {'cnn_p_real': p, 'cnn_raw': 1.0 - p}
+    c224 = crop.resize((224, 224), Image.BILINEAR)
+    p = cnn_p_real(c224)
+    return {'cnn_p_real': p, 'cnn_raw': 1.0 - p, 'crop_wajah': face is not None, '_crop': c224}
 
 
 # =============================================================================
 # Ekstraksi fitur gabungan (dipakai API & evaluasi)
 # =============================================================================
-def extract_features(file_bytes, filename=None, keep_maps=False):
+def extract_features(file_bytes, filename=None, keep_maps=False, with_ela=True):
+    """with_ela=True hanya untuk ablasi di evaluate_tesis.py; API memakai with_ela=False
+    (ELA tidak ikut fusi sehingga hasil fusi tidak berubah)."""
     raw, img = load_oriented(file_bytes)
     rgb = np.asarray(img)
     face = detect_face(rgb)
     meta = run_metadata(file_bytes, raw, filename)
-    ela = run_ela_features(rgb, face)
+    ela = run_ela_features(rgb, face) if with_ela else {}
     noi = run_noise_features(rgb, face)
     cnn = run_cnn_features(img, face)
     f = {
         'face_detected': face is not None,
         'face_conf': face['confidence'] if face else 0.0,
         'meta_status': meta['status'], 'meta_score': meta['score'],
-        'ela_ratio': ela.get('ela_ratio'), 'ela_face': ela.get('ela_face'), 'ela_bg': ela.get('ela_bg'),
+        **({'ela_ratio': ela.get('ela_ratio'), 'ela_face': ela.get('ela_face'), 'ela_bg': ela.get('ela_bg')}
+           if with_ela else {}),
         'noise_ratio': noi.get('noise_ratio'), 'noise_face': noi.get('noise_face'), 'noise_bg': noi.get('noise_bg'),
         'cnn_raw': cnn['cnn_raw'],
     }
-    detail = {'metadata': meta, 'face': face, 'ela': {k: v for k, v in ela.items() if k != '_map'},
-              'noise': {k: v for k, v in noi.items() if k != '_map'}, 'cnn': cnn}
+    detail = {'metadata': meta, 'face': face,
+              'noise': {k: v for k, v in noi.items() if k != '_map'},
+              'cnn': {k: v for k, v in cnn.items() if k != '_crop'},
+              'citra': {'lebar': img.size[0], 'tinggi': img.size[1]}}
+    if with_ela:
+        detail['ela'] = {k: v for k, v in ela.items() if k != '_map'}
     if keep_maps:
-        detail['_maps'] = {'ela': ela.get('_map'), 'noise': noi.get('_map'), 'img': img}
+        detail['_maps'] = {'ela': ela.get('_map'), 'noise': noi.get('_map'), 'img': img, 'cnn_crop': cnn['_crop'],
+                           'face': face}
     return f, detail
 
 
@@ -481,6 +505,8 @@ def method_inputs(f):
     x = {'meta': None if f['meta_score'] is None else float(f['meta_score'])}
     for m in ('ela', 'noise'):
         r = f.get(m + '_ratio')
+        if m + '_ratio' not in f:
+            continue
         x[m] = None if r is None else [r, r * r, L(f[m + '_face']), L(f[m + '_bg'])]
     p = min(max(f['cnn_raw'], 1e-4), 1 - 1e-4)
     x['cnn'] = [math.log(p / (1 - p))]
@@ -493,7 +519,7 @@ def method_scores(f, P):
     x = method_inputs(f)
     s = {'meta': x['meta']}
     for m in ('ela', 'noise', 'cnn'):
-        if x[m] is None:
+        if x.get(m) is None:
             s[m] = None
             continue
         M = P['models'][m]
@@ -512,22 +538,65 @@ def fuse(s, P):
     return _sig(z)
 
 
+def method_breakdown(f, P):
+    """Rincian perhitungan skor tiap metode (untuk ditampilkan dan dikutip di BAB IV)."""
+    x = method_inputs(f)
+    out = {}
+    names = {'noise': ['r = ln((n_wajah+0,05)/(n_latar+0,05))', 'r^2', 'ln(n_wajah+0,05)', 'ln(n_latar+0,05)'],
+             'cnn': ['logit(s_mentah) = ln(s_mentah/(1-s_mentah))']}
+    for m in ('noise', 'cnn'):
+        if x.get(m) is None:
+            out[m] = None
+            continue
+        M = P['models'][m]
+        rows, z = [], M['b']
+        for nm, v, mu, sd, c in zip(names[m], x[m], M['mu'], M['sd'], M['coef']):
+            zs = (v - mu) / sd
+            rows.append({'fitur': nm, 'nilai': v, 'mu': mu, 'sd': sd, 'terstandar': zs, 'koef': c, 'hasil': c * zs})
+            z += c * zs
+        out[m] = {'intersep': M['b'], 'fitur': rows, 'z': z, 'skor': _sig(z)}
+    return out
+
+
+def fusion_breakdown(s, P, eps=0.02):
+    """Rincian fusi log-odds: kontribusi_i = w_i * logit(s_i); z = b0 + sum kontribusi; WS = sigmoid(z)."""
+    b0 = P['fusion']['b0']
+    rows, z = [], b0
+    for m, w in P['fusion']['w'].items():
+        v = s.get(m)
+        if v is None:
+            rows.append({'metode': m, 'skor': None, 'skor_dibatasi': None, 'logit': None, 'bobot': w,
+                         'kontribusi': 0.0, 'tersedia': False})
+            continue
+        vc = min(max(v, eps), 1 - eps)
+        lg = math.log(vc / (1 - vc))
+        rows.append({'metode': m, 'skor': v, 'skor_dibatasi': vc, 'logit': lg, 'bobot': w,
+                     'kontribusi': w * lg, 'tersedia': True})
+        z += w * lg
+    return {'b0': b0, 'eps': eps, 'rincian': rows, 'z': z, 'ws': _sig(z), 'T': P['fusion']['T']}
+
+
 def load_params(path=PARAMS_PATH):
     with open(path) as fh:
         return json.load(fh)
 
 
-def analyze(file_bytes, filename=None, P=None, keep_maps=False):
+def analyze(file_bytes, filename=None, P=None, keep_maps=False, with_ela=True):
     P = P or load_params()
-    f, detail = extract_features(file_bytes, filename, keep_maps)
+    f, detail = extract_features(file_bytes, filename, keep_maps, with_ela)
     s = method_scores(f, P)
+    if not with_ela:
+        s = {m: s[m] for m in METHODS}
     ws = fuse(s, P)
     T = P['fusion']['T']
     th = P.get('thresholds', {})
     return {
         'version': VERSION, 'features': f, 'scores': s,
         'single_decision': {m: (None if v is None else bool(v >= th.get(m, 0.5))) for m, v in s.items()},
+        'thresholds': {m: th.get(m, 0.5) for m in s},
         'weighted_score': ws, 'threshold': T, 'is_manipulated': bool(ws >= T),
         'verdict': 'TERINDIKASI MANIPULASI' if ws >= T else 'CITRA TAMPAK ASLI',
+        'fusion': fusion_breakdown(s, P),
+        'perhitungan_metode': method_breakdown(f, P),
         'detail': detail,
     }
