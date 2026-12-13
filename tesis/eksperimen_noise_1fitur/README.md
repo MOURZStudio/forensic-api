@@ -1,6 +1,6 @@
 # Eksperimen: Local Noise Variance dengan 1 fitur (13 Des 2026)
 
-**Status: EKSPERIMEN. Tidak diterapkan ke sistem utama.** Versi stabil dikunci dengan tag git `tesis-1.2-stabil`
+**Status: EKSPERIMEN. Tidak diterapkan ke sistem utama.** Versi stabil tetap utuh di branch `claude/project-thread-o3f0wx`
 (commit `ab06f7f`). `tesis/hasil/`, `tesis/params_tesis.json`, API, dan web tidak diubah.
 Mode default `TESIS_NOISE_MODE=4fitur` memberi hasil identik dengan `tesis/hasil/ringkasan.md` (sudah dicek ulang).
 
