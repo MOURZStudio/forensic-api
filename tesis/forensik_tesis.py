@@ -57,6 +57,8 @@ if not os.path.exists(CNN_TFLITE_PATH):
 
 VERSION = 'tesis-1.2'
 METHODS = ('meta', 'noise', 'cnn')   # metode utama tesis (ELA dikeluarkan)
+# Eksperimen: TESIS_NOISE_MODE=1fitur -> Noise hanya memakai r (kalibrasi Platt 1 langkah)
+NOISE_MODE = os.environ.get('TESIS_NOISE_MODE', '4fitur')
 
 # ---------------------------------------------------------------- parameter tetap
 FACE_DETECT_MAX = 1280   # sisi terpanjang saat deteksi wajah
@@ -538,7 +540,18 @@ def method_inputs(f):
         r = f.get(m + '_ratio')
         if m + '_ratio' not in f:
             continue
-        x[m] = None if r is None else [r, r * r, L(f[m + '_face']), L(f[m + '_bg'])]
+        if r is None:
+            x[m] = None
+        elif m == 'noise' and NOISE_MODE == '1fitur':
+            x[m] = [r]   # eksperimen: kalibrasi Platt satu langkah, skor = sigmoid(a*r + b)
+        elif m == 'noise' and NOISE_MODE == '1fitur_abs':
+            x[m] = [abs(r)]   # eksperimen: besar inkonsistensi |r| tanpa arah, skor = sigmoid(a*|r| + b)
+        elif m == 'noise' and NOISE_MODE == '1fitur_wajah':
+            x[m] = [L(f[m + '_face'])]   # eksperimen: hanya level derau wajah ln(n_wajah + 0,05)
+        elif m == 'noise' and NOISE_MODE == '2fitur':
+            x[m] = [r, r * r]   # eksperimen: arah + besar inkonsistensi
+        else:
+            x[m] = [r, r * r, L(f[m + '_face']), L(f[m + '_bg'])]
     p = min(max(f['cnn_raw'], 1e-4), 1 - 1e-4)
     x['cnn'] = [math.log(p / (1 - p))]
     return x
