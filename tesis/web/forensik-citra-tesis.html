@@ -1,5 +1,6 @@
 <!--
   Halaman web SISTEM TESIS (3 metode: Metadata, Local Noise Variance, CNN MobileNetV2).
+  Tampilan rumus (13 Des 2026): Noise dan CNN disajikan dengan satu rumus Skor = 1/(1+e^-z); tabel standardisasi di "Detail teknis". Angka tidak berubah.
   Cara pasang: buat halaman WordPress baru (mis. /forensik-citra-tesis/), tambahkan widget
   Elementor "HTML", lalu tempel seluruh isi berkas ini. Halaman publikasi dan skripsi tidak diubah.
 
@@ -63,6 +64,8 @@
 #ft-app .pill.a{background:#dcfce7;color:#16a34a}
 #ft-app .pill.x{background:#f3f4f6;color:#6b7280}
 #ft-app .pill.w{background:#fef9c3;color:#a16207}
+#ft-app details.tek{margin:10px 0 12px;border:1px solid #e5e7eb;border-radius:8px;padding:8px 12px;background:#fafafa}
+#ft-app details.tek summary{cursor:pointer;font-size:13px;color:#555}
 #ft-app .formula{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;border-radius:8px;padding:10px 12px;margin:8px 0 12px;line-height:1.75;overflow-x:auto;white-space:pre-wrap}
 #ft-app .info{background:#f9fafb;border-left:3px solid #0284c7;border-radius:0 8px 8px 0;padding:10px 12px;font-size:12.5px;color:#374151;margin-bottom:12px}
 #ft-app .warn{background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:10px 12px;font-size:12px;color:#713f12;margin-bottom:12px}
@@ -283,6 +286,30 @@
     return h;
   }
 
+  // Bentuk sederhana untuk tampilan: Skor = 1 / (1 + e^-z), z = b + a1*x1 + ... (regresi logistik / kalibrasi Platt).
+  // a_j = beta_j / sigma_j dan b = intersep - sum(beta_j * mu_j / sigma_j), sehingga z identik dengan tabel teknis.
+  function plattTable(pm, id, cap) {
+    var b = pm.intersep, a = [], z = 0;
+    pm.fitur.forEach(function (x) { var aj = x.koef / x.sd; a.push(aj); b -= x.koef * x.mu / x.sd; });
+    var h = '<table><tr><th>Masukan x</th><th class="n">Nilai x</th><th class="n">Koefisien a</th><th class="n">a·x</th></tr>';
+    pm.fitur.forEach(function (x, j) {
+      h += '<tr><td class="mono">' + esc(x.fitur) + '</td>' + num(id + '_px' + j, x.nilai) + num(id + '_pa' + j, a[j]) + num(id + '_pax' + j, a[j] * x.nilai) + '</tr>';
+      z += a[j] * x.nilai;
+    });
+    z += b;
+    h += '<tr><td>Konstanta b</td><td class="n">–</td><td class="n">–</td>' + num(id + '_pb', b) + '</tr>';
+    h += '<tr class="tot"><td colspan="3">z = b + Σ a·x</td>' + num(id + '_pz', pm.z) + '</tr>';
+    h += '<tr class="tot"><td colspan="3">Skor = 1 / (1 + e<sup>−z</sup>)</td>' + num(id + '_ps', pm.skor) + '</tr></table>';
+    var sg = function (v) { return (v < 0 ? ' − ' : ' + ') + f4(Math.abs(v)); };
+    var terms = pm.fitur.map(function (x, j) { return sg(a[j]) + '×(' + f4(x.nilai) + ')'; }).join('');
+    var fm = '<div class="formula">Skor = 1 / (1 + e^−z)      [regresi logistik; kalibrasi Platt, 1999]\n' +
+      'z = ' + f4(b) + terms + ' = ' + f4(pm.z) + '\nSkor = 1 / (1 + e^−(' + f4(pm.z) + ')) = ' + f4(pm.skor) + '</div>';
+    var det = '<details class="tek"><summary>Detail teknis: asal koefisien a dan b (standardisasi data latih)</summary>' +
+      '<p style="font-size:12px;color:#555">Saat pelatihan, tiap masukan distandardisasi (x−μ)/σ. Koefisien di atas adalah bentuk ringkasnya: a = β/σ dan b = intersep − Σ β·μ/σ, sehingga nilai z sama persis.</p>' +
+      featTable(pm, id) + '</details>';
+    return '<div class="ft-h">' + cap + '</div>' + fm + h + det;
+  }
+
   function paneNoise(r) {
     var n = r.detail.noise, pm = r.perhitungan_metode.noise, fc = r.detail.face, h = '';
     if (!pm) return '<div class="warn">Wajah tidak terdeteksi, sehingga Local Noise Variance (wajah vs latar) tidak dapat dihitung dan tidak ikut fusi.</div>';
@@ -293,7 +320,7 @@
     h += '<tr><td>Median derau wajah (n<sub>wajah</sub>)</td>' + num('n_face', n.noise_face) + '</tr>';
     h += '<tr><td>Median derau latar (n<sub>latar</sub>)</td>' + num('n_bg', n.noise_bg) + '</tr>';
     h += '<tr><td>Rasio log r = ln((n<sub>wajah</sub>+0,05)/(n<sub>latar</sub>+0,05))</td>' + num('n_r', n.noise_ratio) + '</tr></table>';
-    h += '<div class="ft-h">Tabel 6. Perhitungan skor Noise (regresi logistik terstandardisasi)</div>' + featTable(pm, 'noise');
+    h += plattTable(pm, 'noise', 'Tabel 6. Perhitungan skor Noise');
     h += '<p>Keputusan tunggal (skor ≥ ' + f2(r.thresholds.noise) + '): ' + dec(r.single_decision.noise) + '</p>';
     return h;
   }
@@ -301,13 +328,13 @@
   function paneCnn(r) {
     var c = r.detail.cnn, pm = r.perhitungan_metode.cnn, h = '';
     h += '<div class="info">MobileNetV2 (Sandler dkk., 2018) yang dilatih ulang untuk wajah asli vs face swap/sintetis. Masukan: crop wajah YuNet (2× kotak wajah) diubah ke 224×224 piksel, dinormalisasi /255. ' +
-      'Keluaran model = p(asli); skor mentah = 1 − p(asli), lalu dikalibrasi (Platt scaling).</div>';
+      'Keluaran model = p(asli); skor mentah = 1 − p(asli), lalu dikalibrasi (Platt scaling) dengan rumus yang sama seperti Noise.</div>';
     h += '<div class="imgs">' + img(r.visual.cnn_crop, 'Masukan CNN 224×224 ' + (c.crop_wajah ? '(crop wajah)' : '(citra utuh, wajah tidak terdeteksi)')) +
       img(r.visual.citra_kotak_wajah, 'Kotak wajah hasil deteksi YuNet') + '</div>';
     h += '<div class="ft-h">Tabel 7. Keluaran CNN</div><table>';
     h += '<tr><td>p(asli) — keluaran sigmoid model</td>' + num('cnn_p', c.cnn_p_real) + '</tr>';
     h += '<tr><td>Skor mentah = 1 − p(asli)</td>' + num('cnn_raw', c.cnn_raw) + '</tr></table>';
-    h += '<div class="ft-h">Tabel 8. Kalibrasi skor CNN</div>' + featTable(pm, 'cnn');
+    h += plattTable(pm, 'cnn', 'Tabel 8. Kalibrasi skor CNN');
     h += '<p>Keputusan tunggal (skor ≥ ' + f2(r.thresholds.cnn) + '): ' + dec(r.single_decision.cnn) + '</p>';
     return h;
   }
